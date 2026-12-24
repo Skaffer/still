@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Still</string>
+    <string name="live_wallpaper_label">Still Generative</string>
+    <string name="live_wallpaper_description">Calm, minimalist procedural shaders with optional tilt parallax.</string>
+    <string name="notification_listener_label">Still Haptics</string>
+    <string name="update_channel_name">App Updates</string>
+    <string name="update_channel_description">Notifications when a new version of Still is available on GitHub Releases.</string>
+</resources>

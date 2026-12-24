@@ -1,0 +1,173 @@
+package com.still.theme.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.still.theme.BuildConfig
+import com.still.theme.core.storage.StillSettingsSnapshot
+import com.still.theme.platform.DownloadState
+import com.still.theme.platform.UpdateCheckResult
+import com.still.theme.ui.StillViewModel
+import com.still.theme.ui.components.HairlineDivider
+import com.still.theme.ui.components.MonochromeButton
+import com.still.theme.ui.theme.StillThemeDefaults
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsSheet(
+    viewModel: StillViewModel,
+    settings: StillSettingsSnapshot,
+    onDismiss: () -> Unit,
+) {
+    val c = StillThemeDefaults.colors
+    val updateState by viewModel.updateCheckState.collectAsState()
+    val downloadState by viewModel.downloadState.collectAsState()
+    val isChecking by viewModel.isCheckingUpdate.collectAsState()
+
+    var owner by remember(settings.githubOwner) { mutableStateOf(settings.githubOwner) }
+    var repo by remember(settings.githubRepo) { mutableStateOf(settings.githubRepo) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = c.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Still Settings & Updates", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Text(
+                "VERSION ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.labelSmall,
+                color = c.inkSubtle,
+            )
+
+            HairlineDivider()
+            Text("REMOTE AUTO-UPDATES (GITHUB RELEASES)", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = owner,
+                    onValueChange = { owner = it },
+                    label = { Text("Owner") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = repo,
+                    onValueChange = { repo = it },
+                    label = { Text("Repo") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MonochromeButton(
+                    text = "Save Repo",
+                    onClick = { viewModel.updateGithubTarget(owner, repo) },
+                    outlined = true,
+                    modifier = Modifier.weight(1f),
+                )
+                MonochromeButton(
+                    text = "Check Updates",
+                    onClick = {
+                        viewModel.updateGithubTarget(owner, repo)
+                        viewModel.checkForUpdates(silent = false)
+                    },
+                    loading = isChecking,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            when (val st = updateState) {
+                is UpdateCheckResult.Available -> {
+                    Text(
+                        "New release: ${st.info.versionTag}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.positive,
+                    )
+                    Text(st.info.releaseNotes, style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
+                    MonochromeButton(
+                        text = "Download & Install ${st.info.versionTag}",
+                        onClick = { viewModel.downloadAndInstallUpdate(st.info) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    Text("You are on the latest version (${st.currentVersion}).", style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
+                }
+                is UpdateCheckResult.NotConfigured -> {
+                    Text(
+                        "Enter your GitHub username and repository name above to enable 1-tap signed updates.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.inkMuted,
+                    )
+                }
+                is UpdateCheckResult.Error -> {
+                    Text(st.message, style = MaterialTheme.typography.bodyMedium, color = c.warning)
+                }
+                null -> Unit
+            }
+
+            when (val dl = downloadState) {
+                is DownloadState.Downloading -> {
+                    LinearProgressIndicator(progress = { dl.progress }, modifier = Modifier.fillMaxWidth())
+                    Text("Downloading ${(dl.progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                }
+                is DownloadState.Verifying -> {
+                    Text("Verifying SHA-256 checksum…", style = MaterialTheme.typography.labelSmall, color = c.inkMuted)
+                }
+                is DownloadState.ReadyToInstall -> {
+                    val vText = if (dl.verifiedChecksum) "SHA-256 verified" else "Ready"
+                    Text("$vText — launching Android installer.", style = MaterialTheme.typography.labelSmall, color = c.positive)
+                }
+                is DownloadState.NeedsInstallPermission -> {
+                    Text("Grant 'Install unknown apps' for Still, then tap Download & Install again.", style = MaterialTheme.typography.bodyMedium, color = c.warning)
+                }
+                is DownloadState.Error -> {
+                    Text(dl.message, style = MaterialTheme.typography.bodyMedium, color = c.warning)
+                }
+                null -> Unit
+            }
+
+            HairlineDivider()
+            Text("PRIVACY", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Text(
+                "All wallpapers, sounds, and vibrations are generated locally on-device with zero analytics or cloud accounts. The optional Notification Listener reads only the source app package name.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.inkMuted,
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}

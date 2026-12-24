@@ -1,0 +1,577 @@
+package com.still.theme.ui
+
+import android.app.Application
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.still.theme.core.codec.QrCodeRenderer
+import com.still.theme.core.codec.SeedCodec
+import com.still.theme.core.model.CohesiveThemeGenerator
+import com.still.theme.core.model.GeneratedAudio
+import com.still.theme.core.model.HapticEvent
+import com.still.theme.core.model.HapticSpec
+import com.still.theme.core.model.HapticStyle
+import com.still.theme.core.model.MinimalPalettes
+import com.still.theme.core.model.RefreshSchedule
+import com.still.theme.core.model.SoundMode
+import com.still.theme.core.model.SoundSpec
+import com.still.theme.core.model.ThemePack
+import com.still.theme.core.model.WallpaperSpec
+import com.still.theme.core.model.WallpaperTarget
+import com.still.theme.core.storage.AppHapticRuleEntity
+import com.still.theme.core.storage.StillDatabase
+import com.still.theme.core.storage.StillPreferences
+import com.still.theme.core.storage.StillSettingsSnapshot
+import com.still.theme.core.storage.ThemePackEntity
+import com.still.theme.engine.haptics.HapticPatternSynthesizer
+import com.still.theme.engine.haptics.HapticPreviewPlayer
+import com.still.theme.engine.haptics.StillNotificationListenerService
+import com.still.theme.engine.sound.AcousticSynthEngine
+import com.still.theme.engine.sound.SoundPreviewPlayer
+import com.still.theme.platform.DailyRefreshWorker
+import com.still.theme.platform.DownloadState
+import com.still.theme.platform.SoundApplyResult
+import com.still.theme.platform.SoundApplier
+import com.still.theme.platform.StillLiveWallpaperService
+import com.still.theme.platform.UpdateCheckResult
+import com.still.theme.platform.UpdateInfo
+import com.still.theme.platform.UpdateManager
+import com.still.theme.platform.WallpaperApplier
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.random.Random
+
+enum class StudioTab(val label: String) {
+    PACKS("Packs"),
+    WALLPAPER("Wallpaper"),
+    SOUND("Sound"),
+    HAPTICS("Haptics"),
+}
+
+data class PendingWriteSettings(
+    val mode: SoundMode,
+    val savedUri: Uri,
+)
+
+class StillViewModel(application: Application) : AndroidViewModel(application) {
+    private val context = application.applicationContext
+    private val db = StillDatabase.get(context)
+    private val prefs = StillPreferences(context)
+    private val updateManager = UpdateManager(context)
+    val soundPlayer = SoundPreviewPlayer()
+    val hapticPlayer = HapticPreviewPlayer(context)
+
+    private val _selectedTab = MutableStateFlow(StudioTab.PACKS)
+    val selectedTab: StateFlow<StudioTab> = _selectedTab.asStateFlow()
+
+    private val _activePack = MutableStateFlow(CohesiveThemeGenerator.generatePack(seed = 1042, moodIndex = 1))
+    val activePack: StateFlow<ThemePack> = _activePack.asStateFlow()
+
+    private val _activeSoundMode = MutableStateFlow(SoundMode.NOTIFICATION)
+    val activeSoundMode: StateFlow<SoundMode> = _activeSoundMode.asStateFlow()
+
+    private val _generatedAudio = MutableStateFlow<GeneratedAudio?>(null)
+    val generatedAudio: StateFlow<GeneratedAudio?> = _generatedAudio.asStateFlow()
+
+    private val _isBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    private val _showSettingsSheet = MutableStateFlow(false)
+    val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
+
+    private val _pendingWriteSettings = MutableStateFlow<PendingWriteSettings?>(null)
+    val pendingWriteSettings: StateFlow<PendingWriteSettings?> = _pendingWriteSettings.asStateFlow()
+
+    private val _updateCheckState = MutableStateFlow<UpdateCheckResult?>(null)
+    val updateCheckState: StateFlow<UpdateCheckResult?> = _updateCheckState.asStateFlow()
+
+    private val _downloadState = MutableStateFlow<DownloadState?>(null)
+    val downloadState: StateFlow<DownloadState?> = _downloadState.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    val savedPacks: StateFlow<List<ThemePack>> = db.themePackDao()
+        .observeAll()
+        .map { list -> list.map { it.toModel() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val appHapticRules: StateFlow<List<AppHapticRuleEntity>> = db.appHapticRuleDao()
+        .observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val settings: StateFlow<StillSettingsSnapshot> = prefs.snapshot
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StillSettingsSnapshot())
+
+    val hasAvailableUpdate: StateFlow<Boolean> = _updateCheckState
+        .map { it is UpdateCheckResult.Available }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    private var synthJob: Job? = null
+
+    init {
+        resynthesizeActiveSound()
+        // Quiet throttled update check on launch (every 6h)
+        viewModelScope.launch {
+            val snap = settings.value
+            val sixHoursMs = 6L * 60L * 60L * 1000L
+            if (System.currentTimeMillis() - snap.lastUpdateCheckMs > sixHoursMs) {
+                checkForUpdates(silent = true)
+            }
+        }
+    }
+
+    fun selectTab(tab: StudioTab) {
+        if (tab != StudioTab.SOUND) soundPlayer.stop()
+        _selectedTab.value = tab
+    }
+
+    fun setShowSettingsSheet(show: Boolean) {
+        _showSettingsSheet.value = show
+    }
+
+    fun clearPendingWriteSettings() {
+        _pendingWriteSettings.value = null
+    }
+
+    // --- Cohesive Packs ---
+    fun generateNewCohesivePack() {
+        val nextSeed = Random.nextInt(100, 99999)
+        _activePack.value = CohesiveThemeGenerator.generatePack(seed = nextSeed)
+        soundPlayer.stop()
+        resynthesizeActiveSound()
+        _messages.tryEmit("Generated ${_activePack.value.name}")
+    }
+
+    fun loadPack(pack: ThemePack) {
+        _activePack.value = pack
+        soundPlayer.stop()
+        resynthesizeActiveSound()
+        _messages.tryEmit("Loaded ${pack.name}")
+    }
+
+    fun saveActivePack() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val pack = _activePack.value
+            db.themePackDao().upsert(ThemePackEntity.fromModel(pack))
+            _messages.tryEmit("Saved ${pack.name}")
+        }
+    }
+
+    fun deletePack(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.themePackDao().deleteById(id)
+        }
+    }
+
+    fun exportSeedCode(): String = SeedCodec.encode(_activePack.value)
+
+    fun importSeedCode(code: String): Boolean {
+        val decoded = SeedCodec.decode(code)
+        return decoded.fold(
+            onSuccess = { pack ->
+                loadPack(pack)
+                viewModelScope.launch(Dispatchers.IO) {
+                    db.themePackDao().upsert(ThemePackEntity.fromModel(pack))
+                }
+                _messages.tryEmit("Imported ${pack.name}")
+                true
+            },
+            onFailure = { err ->
+                _messages.tryEmit(err.message ?: "Invalid seed code")
+                false
+            },
+        )
+    }
+
+    fun buildQrCardBitmap(): Bitmap {
+        val pack = _activePack.value
+        val code = SeedCodec.encode(pack)
+        val accent = MinimalPalettes.byId(pack.wallpaper.paletteId).accentHex
+        return QrCodeRenderer.renderCard(pack.name, code, accentHex = accent)
+    }
+
+    fun shareQrCard() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val bitmap = buildQrCardBitmap()
+                val dir = File(context.cacheDir, "share").apply { mkdirs() }
+                val file = File(dir, "still_${_activePack.value.seed}.png")
+                file.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_TEXT, "Still Theme Pack: ${_activePack.value.name}\n${exportSeedCode()}")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val chooser = Intent.createChooser(sendIntent, "Share Still Pack").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
+            }.onFailure {
+                _messages.tryEmit("Unable to share QR card")
+            }
+        }
+    }
+
+    fun applyPack(
+        applyWallpaperStatic: Boolean,
+        applyWallpaperLive: Boolean,
+        applyRingtone: Boolean,
+        applyNotification: Boolean,
+        applyAlarm: Boolean,
+        applyGlobalHaptic: Boolean,
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val pack = _activePack.value
+            val snap = settings.value
+            val results = mutableListOf<String>()
+
+            if (applyWallpaperStatic) {
+                val phase = StillLiveWallpaperService.computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
+                WallpaperApplier.applyStatic(context, pack.wallpaper, WallpaperTarget.BOTH, phase)
+                    .onSuccess { results += "Wallpaper" }
+                    .onFailure { results += "Wallpaper failed" }
+            }
+            if (applyWallpaperLive) {
+                WallpaperApplier.applyLive(context, pack.wallpaper)
+                results += "Live picker opened"
+            }
+            if (applyNotification) {
+                SoundApplier.generateAndApply(
+                    context,
+                    pack.notification,
+                    "${pack.name} Notify",
+                    pack.haptic,
+                    snap.embedHapticsInAudio,
+                ).onSuccess { res ->
+                    when (res) {
+                        is SoundApplyResult.Applied -> results += "Notify"
+                        is SoundApplyResult.NeedsWriteSettingsPermission -> {
+                            _pendingWriteSettings.value = PendingWriteSettings(SoundMode.NOTIFICATION, res.savedUri)
+                            results += "Notify saved (permission needed)"
+                        }
+                        is SoundApplyResult.SavedWithPickerFallback -> results += "Notify saved"
+                    }
+                }
+            }
+            if (applyRingtone) {
+                SoundApplier.generateAndApply(
+                    context,
+                    pack.ringtone,
+                    "${pack.name} Ring",
+                    pack.haptic,
+                    snap.embedHapticsInAudio,
+                ).onSuccess { res ->
+                    if (res is SoundApplyResult.Applied) results += "Ringtone"
+                    else if (res is SoundApplyResult.NeedsWriteSettingsPermission) {
+                        _pendingWriteSettings.value = PendingWriteSettings(SoundMode.RINGTONE, res.savedUri)
+                    }
+                }
+            }
+            if (applyAlarm) {
+                SoundApplier.generateAndApply(
+                    context,
+                    pack.alarm,
+                    "${pack.name} Alarm",
+                    pack.haptic,
+                    snap.embedHapticsInAudio,
+                ).onSuccess { res ->
+                    if (res is SoundApplyResult.Applied) results += "Alarm"
+                }
+            }
+            if (applyGlobalHaptic) {
+                prefs.setGlobalNotificationHaptic(pack.haptic)
+                results += "Haptic"
+            }
+
+            _isBusy.value = false
+            _messages.tryEmit(
+                if (results.isEmpty()) "Select at least one item"
+                else "Applied: ${results.joinToString(", ")}"
+            )
+        }
+    }
+
+    // --- Wallpaper Studio ---
+    fun updateWallpaper(transform: (WallpaperSpec) -> WallpaperSpec) {
+        _activePack.update { pack ->
+            pack.copy(wallpaper = transform(pack.wallpaper))
+        }
+    }
+
+    fun randomizeWallpaperSeed() {
+        updateWallpaper { it.copy(seed = Random.nextInt(10, 99999)) }
+    }
+
+    fun applyStaticWallpaper(target: WallpaperTarget) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val snap = settings.value
+            val phase = StillLiveWallpaperService.computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
+            prefs.setActiveLiveWallpaper(_activePack.value.wallpaper)
+            WallpaperApplier.applyStatic(context, _activePack.value.wallpaper, target, phase)
+                .onSuccess { _messages.tryEmit("Applied to ${target.displayName}") }
+                .onFailure { _messages.tryEmit("Wallpaper error: ${it.message}") }
+            _isBusy.value = false
+        }
+    }
+
+    fun applyLiveWallpaper() {
+        viewModelScope.launch {
+            WallpaperApplier.applyLive(context, _activePack.value.wallpaper)
+                .onFailure { _messages.tryEmit("Live wallpaper unavailable: ${it.message}") }
+        }
+    }
+
+    fun setRefreshSchedule(schedule: RefreshSchedule) {
+        viewModelScope.launch {
+            prefs.setRefreshSchedule(schedule)
+            DailyRefreshWorker.syncSchedule(context, schedule)
+            _messages.tryEmit("Refresh schedule: ${schedule.displayName}")
+        }
+    }
+
+    // --- Sound Studio ---
+    fun selectSoundMode(mode: SoundMode) {
+        soundPlayer.stop()
+        _activeSoundMode.value = mode
+        resynthesizeActiveSound()
+    }
+
+    fun activeSoundSpec(): SoundSpec = when (_activeSoundMode.value) {
+        SoundMode.NOTIFICATION -> _activePack.value.notification
+        SoundMode.RINGTONE -> _activePack.value.ringtone
+        SoundMode.ALARM -> _activePack.value.alarm
+    }
+
+    fun updateActiveSound(transform: (SoundSpec) -> SoundSpec) {
+        val mode = _activeSoundMode.value
+        _activePack.update { pack ->
+            when (mode) {
+                SoundMode.NOTIFICATION -> pack.copy(notification = transform(pack.notification))
+                SoundMode.RINGTONE -> pack.copy(ringtone = transform(pack.ringtone))
+                SoundMode.ALARM -> pack.copy(alarm = transform(pack.alarm))
+            }
+        }
+        resynthesizeActiveSound()
+    }
+
+    fun randomizeSoundSeed() {
+        updateActiveSound { it.copy(seed = Random.nextInt(10, 99999)) }
+    }
+
+    private fun resynthesizeActiveSound() {
+        val spec = activeSoundSpec()
+        synthJob?.cancel()
+        synthJob = viewModelScope.launch(Dispatchers.Default) {
+            val audio = AcousticSynthEngine.generate(spec)
+            _generatedAudio.value = audio
+        }
+    }
+
+    fun toggleSoundPlayback() {
+        if (soundPlayer.isPlaying.value) {
+            soundPlayer.stop()
+            return
+        }
+        viewModelScope.launch {
+            val audio = _generatedAudio.value ?: withContext(Dispatchers.Default) {
+                AcousticSynthEngine.generate(activeSoundSpec()).also { _generatedAudio.value = it }
+            }
+            val shouldLoop = _activeSoundMode.value != SoundMode.NOTIFICATION
+            soundPlayer.play(audio, loop = shouldLoop)
+        }
+    }
+
+    fun setEmbedHaptics(enabled: Boolean) {
+        viewModelScope.launch { prefs.setEmbedHapticsInAudio(enabled) }
+    }
+
+    fun assignCurrentSound() {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val spec = activeSoundSpec()
+            val pack = _activePack.value
+            val snap = settings.value
+            val title = "${pack.name} ${spec.mode.displayName}"
+            SoundApplier.generateAndApply(
+                context = context,
+                soundSpec = spec,
+                displayName = title,
+                hapticSpec = pack.haptic,
+                embedHaptics = snap.embedHapticsInAudio,
+            ).onSuccess { res ->
+                when (res) {
+                    is SoundApplyResult.Applied -> {
+                        val hTag = if (res.embeddedHaptics) " + synced haptics" else ""
+                        _messages.tryEmit("Set ${spec.mode.displayName} (${res.formatExt.uppercase()}$hTag)")
+                    }
+                    is SoundApplyResult.NeedsWriteSettingsPermission -> {
+                        _pendingWriteSettings.value = PendingWriteSettings(spec.mode, res.savedUri)
+                    }
+                    is SoundApplyResult.SavedWithPickerFallback -> {
+                        SoundApplier.openRingtonePicker(context, spec.mode, res.savedUri)
+                        _messages.tryEmit("Saved to system library — pick it in chooser")
+                    }
+                }
+            }.onFailure { err ->
+                _messages.tryEmit("Sound error: ${err.message}")
+            }
+            _isBusy.value = false
+        }
+    }
+
+    fun openWriteSettings() = SoundApplier.openWriteSettingsPermission(context)
+
+    fun openRingtonePickerForPending() {
+        val pending = _pendingWriteSettings.value ?: return
+        SoundApplier.openRingtonePicker(context, pending.mode, pending.savedUri)
+        _pendingWriteSettings.value = null
+    }
+
+    // --- Haptics Studio ---
+    fun updateHaptic(transform: (HapticSpec) -> HapticSpec) {
+        _activePack.update { pack ->
+            val updated = transform(pack.haptic)
+            pack.copy(haptic = updated)
+        }
+        viewModelScope.launch {
+            prefs.setGlobalNotificationHaptic(_activePack.value.haptic)
+        }
+    }
+
+    fun autoMatchHapticToActiveSound() {
+        viewModelScope.launch(Dispatchers.Default) {
+            val spec = activeSoundSpec()
+            val audio = _generatedAudio.value ?: AcousticSynthEngine.generate(spec)
+            val current = _activePack.value.haptic
+            val synced = HapticPatternSynthesizer.fromAudioOnsets(
+                onsets = audio.onsets,
+                intensity = current.intensity,
+                crispness = current.crispness,
+            )
+            _activePack.update { it.copy(haptic = synced) }
+            prefs.setGlobalNotificationHaptic(synced)
+            hapticPlayer.play(synced)
+            _messages.tryEmit("Matched vibration to ${spec.mode.displayName}")
+        }
+    }
+
+    fun saveCustomTapEvents(events: List<HapticEvent>) {
+        if (events.isEmpty()) return
+        updateHaptic { it.copy(style = HapticStyle.CUSTOM_TAP, customEvents = events) }
+        _messages.tryEmit("Recorded ${events.size} taps")
+    }
+
+    fun testHaptic() {
+        hapticPlayer.play(_activePack.value.haptic)
+    }
+
+    fun setNotificationListenerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setNotificationListenerEnabled(enabled)
+            if (enabled && !StillNotificationListenerService.isPermissionGranted(context)) {
+                val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }
+        }
+    }
+
+    fun setVibrateOnlyModeOnly(enabled: Boolean) {
+        viewModelScope.launch { prefs.setVibrateOnlyModeOnly(enabled) }
+    }
+
+    fun upsertAppHapticRule(packageName: String, label: String, spec: HapticSpec) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.appHapticRuleDao().upsert(AppHapticRuleEntity.create(packageName, label, spec, enabled = true))
+            _messages.tryEmit("Saved custom vibration for $label")
+        }
+    }
+
+    fun deleteAppHapticRule(packageName: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.appHapticRuleDao().delete(packageName)
+        }
+    }
+
+    fun isNotificationListenerGranted(): Boolean =
+        StillNotificationListenerService.isPermissionGranted(context)
+
+    // --- Remote Auto-Updater ---
+    fun updateGithubTarget(owner: String, repo: String) {
+        viewModelScope.launch {
+            prefs.setGithubTarget(owner, repo)
+            _messages.tryEmit("Updated release repo to $owner/$repo")
+        }
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) _isCheckingUpdate.value = true
+            val snap = settings.value
+            val result = updateManager.checkForUpdate(snap.githubOwner, snap.githubRepo)
+            prefs.setLastUpdateCheckMs(System.currentTimeMillis())
+            _updateCheckState.value = result
+            if (!silent) {
+                _isCheckingUpdate.value = false
+                when (result) {
+                    is UpdateCheckResult.Available -> _messages.tryEmit("Update ${result.info.versionTag} available")
+                    is UpdateCheckResult.UpToDate -> _messages.tryEmit("You're on the latest version")
+                    is UpdateCheckResult.NotConfigured -> _messages.tryEmit("Set your GitHub owner/repo in Settings")
+                    is UpdateCheckResult.Error -> _messages.tryEmit(result.message)
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(info: UpdateInfo) {
+        viewModelScope.launch {
+            updateManager.downloadAndVerify(info).collect { state ->
+                _downloadState.value = state
+                when (state) {
+                    is DownloadState.ReadyToInstall -> {
+                        updateManager.installApkViaSession(state.apkFile)
+                            .onFailure { _messages.tryEmit("Installer error: ${it.message}") }
+                    }
+                    is DownloadState.NeedsInstallPermission -> {
+                        updateManager.openInstallPermissionSettings()
+                        _messages.tryEmit("Allow 'Install unknown apps' then tap Install")
+                    }
+                    is DownloadState.Error -> _messages.tryEmit(state.message)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        soundPlayer.stop()
+        hapticPlayer.cancel()
+        super.onCleared()
+    }
+}

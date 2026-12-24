@@ -1,0 +1,136 @@
+package com.still.theme.core.storage
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.still.theme.BuildConfig
+import com.still.theme.core.model.HapticSpec
+import com.still.theme.core.model.RefreshSchedule
+import com.still.theme.core.model.WallpaperSpec
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val Context.stillDataStore: DataStore<Preferences> by preferencesDataStore(name = "still_prefs")
+
+data class StillSettingsSnapshot(
+    val activeLiveWallpaper: WallpaperSpec = WallpaperSpec(),
+    val refreshSchedule: RefreshSchedule = RefreshSchedule.OFF,
+    val dayPhase: Float = 0.5f,
+    val embedHapticsInAudio: Boolean = true,
+    val notificationListenerEnabled: Boolean = false,
+    val vibrateOnlyModeOnly: Boolean = false,
+    val globalNotificationHaptic: HapticSpec = HapticSpec(),
+    val lastUpdateCheckMs: Long = 0L,
+    val githubOwner: String = BuildConfig.GITHUB_OWNER,
+    val githubRepo: String = BuildConfig.GITHUB_REPO,
+)
+
+class StillPreferences(private val context: Context) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private object Keys {
+        val ACTIVE_LIVE_WALLPAPER = stringPreferencesKey("active_live_wallpaper")
+        val REFRESH_SCHEDULE = stringPreferencesKey("refresh_schedule")
+        val DAY_PHASE = floatPreferencesKey("day_phase")
+        val EMBED_HAPTICS = booleanPreferencesKey("embed_haptics")
+        val NLS_ENABLED = booleanPreferencesKey("nls_enabled")
+        val VIBRATE_ONLY_MODE_ONLY = booleanPreferencesKey("vibrate_only_mode_only")
+        val GLOBAL_NOTIF_HAPTIC = stringPreferencesKey("global_notif_haptic")
+        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
+        val GITHUB_OWNER = stringPreferencesKey("github_owner")
+        val GITHUB_REPO = stringPreferencesKey("github_repo")
+    }
+
+    val snapshot: Flow<StillSettingsSnapshot> = context.stillDataStore.data.map { prefs ->
+        val wp = prefs[Keys.ACTIVE_LIVE_WALLPAPER]?.let {
+            runCatching { json.decodeFromString<WallpaperSpec>(it) }.getOrNull()
+        } ?: WallpaperSpec()
+
+        val sched = prefs[Keys.REFRESH_SCHEDULE]?.let { name ->
+            RefreshSchedule.entries.firstOrNull { it.name == name }
+        } ?: RefreshSchedule.OFF
+
+        val globalHaptic = prefs[Keys.GLOBAL_NOTIF_HAPTIC]?.let {
+            runCatching { json.decodeFromString<HapticSpec>(it) }.getOrNull()
+        } ?: HapticSpec()
+
+        StillSettingsSnapshot(
+            activeLiveWallpaper = wp,
+            refreshSchedule = sched,
+            dayPhase = prefs[Keys.DAY_PHASE] ?: 0.5f,
+            embedHapticsInAudio = prefs[Keys.EMBED_HAPTICS] ?: true,
+            notificationListenerEnabled = prefs[Keys.NLS_ENABLED] ?: false,
+            vibrateOnlyModeOnly = prefs[Keys.VIBRATE_ONLY_MODE_ONLY] ?: false,
+            globalNotificationHaptic = globalHaptic,
+            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
+            githubOwner = prefs[Keys.GITHUB_OWNER]?.takeIf { it.isNotBlank() } ?: BuildConfig.GITHUB_OWNER,
+            githubRepo = prefs[Keys.GITHUB_REPO]?.takeIf { it.isNotBlank() } ?: BuildConfig.GITHUB_REPO,
+        )
+    }
+
+    suspend fun setActiveLiveWallpaper(spec: WallpaperSpec) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_LIVE_WALLPAPER] = json.encodeToString(spec)
+        }
+    }
+
+    suspend fun setRefreshSchedule(schedule: RefreshSchedule) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.REFRESH_SCHEDULE] = schedule.name
+        }
+    }
+
+    suspend fun setDayPhase(phase: Float) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.DAY_PHASE] = phase.coerceIn(0f, 1f)
+        }
+    }
+
+    suspend fun setEmbedHapticsInAudio(enabled: Boolean) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.EMBED_HAPTICS] = enabled
+        }
+    }
+
+    suspend fun setNotificationListenerEnabled(enabled: Boolean) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.NLS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setVibrateOnlyModeOnly(enabled: Boolean) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.VIBRATE_ONLY_MODE_ONLY] = enabled
+        }
+    }
+
+    suspend fun setGlobalNotificationHaptic(spec: HapticSpec) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.GLOBAL_NOTIF_HAPTIC] = json.encodeToString(spec)
+        }
+    }
+
+    suspend fun setLastUpdateCheckMs(ts: Long) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.LAST_UPDATE_CHECK] = ts
+        }
+    }
+
+    suspend fun setGithubTarget(owner: String, repo: String) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.GITHUB_OWNER] = owner.trim()
+            prefs[Keys.GITHUB_REPO] = repo.trim()
+        }
+    }
+}
