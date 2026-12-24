@@ -248,16 +248,22 @@ class StillLiveWallpaperService : WallpaperService() {
                         return@Thread
                     }
 
-                    // Lock buffer swaps to display hardware vsync for silky 60/120 Hz parallax
+                    // Adaptive vsync-friendly pacing:
+                    // - 60 Hz when actively tilting or swiping (buttery parallax without starving SystemUI/Launcher)
+                    // - 30 Hz when resting calmly (identical look for gentle drift, cuts GPU load dramatically)
+                    // - Static 2 Hz in Battery Saver
                     EGL14.eglSwapInterval(display, 1)
 
                     glRenderer.initGlResources()
-                    glRenderer.setSize(surfaceWidth, surfaceHeight)
+                    var lastW = surfaceWidth
+                    var lastH = surfaceHeight
+                    glRenderer.setSize(lastW, lastH)
                     glRenderer.updateSpec(activeSpec, activeDayPhase)
                     val startNs = System.nanoTime()
                     var lastFrameNs = startNs
                     var smoothTiltX = 0f
                     var smoothTiltY = 0f
+                    var lastActiveParallaxNs = startNs
 
                     while (running.get() && visible.get()) {
                         val frameStartNs = System.nanoTime()
@@ -265,16 +271,27 @@ class StillLiveWallpaperService : WallpaperService() {
                         lastFrameNs = frameStartNs
 
                         val powerSave = powerManager.isPowerSaveMode
-                        glRenderer.setSize(surfaceWidth, surfaceHeight)
+                        if (surfaceWidth != lastW || surfaceHeight != lastH) {
+                            lastW = surfaceWidth
+                            lastH = surfaceHeight
+                            glRenderer.setSize(lastW, lastH)
+                        }
                         glRenderer.updateSpec(activeSpec, activeDayPhase)
 
                         // Frame-rate-independent exponential smoothing inside the render loop eliminates sensor step jitter
+                        var isParallaxMoving = false
                         if (activeSpec.tiltParallax && !powerSave) {
                             val blend = (1.0 - kotlin.math.exp((-dt * 11.0f).toDouble())).toFloat()
                             val goalX = (targetTiltX + pageOffsetX).coerceIn(-1f, 1f)
                             val goalY = targetTiltY.coerceIn(-1f, 1f)
-                            smoothTiltX += (goalX - smoothTiltX) * blend
-                            smoothTiltY += (goalY - smoothTiltY) * blend
+                            val dx = goalX - smoothTiltX
+                            val dy = goalY - smoothTiltY
+                            isParallaxMoving = kotlin.math.abs(dx) > 0.004f || kotlin.math.abs(dy) > 0.004f
+                            if (isParallaxMoving) {
+                                lastActiveParallaxNs = frameStartNs
+                            }
+                            smoothTiltX += dx * blend
+                            smoothTiltY += dy * blend
                             glRenderer.updateTilt(smoothTiltX, smoothTiltY)
                         } else {
                             smoothTiltX = 0f
@@ -289,10 +306,11 @@ class StillLiveWallpaperService : WallpaperService() {
                         if (powerSave) {
                             Thread.sleep(500L)
                         } else {
-                            // Safety guard in case a driver ignores eglSwapInterval(1)
+                            val recentlyMoved = (frameStartNs - lastActiveParallaxNs) < 600_000_000L
+                            val targetFrameMs = if (isParallaxMoving || recentlyMoved) 16L else 33L
                             val frameMs = (System.nanoTime() - frameStartNs) / 1_000_000L
-                            if (frameMs < 8L) {
-                                Thread.sleep(8L - frameMs)
+                            if (frameMs < targetFrameMs) {
+                                Thread.sleep(targetFrameMs - frameMs)
                             }
                         }
                     }

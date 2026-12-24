@@ -355,7 +355,8 @@ object WallpaperShaders {
                 col = mix(col, groundedColor, mask * mix(0.58, 0.96, norm));
 
                 // Delicate horizontal mist veil floating softly between layers
-                float veil = exp(-pow((pyS - (ridgeHShift - 0.05)) / (mistSoft * 0.85), 2.0));
+                float dv = (pyS - (ridgeHShift - 0.05)) / (mistSoft * 0.85);
+                float veil = exp(-dv * dv);
                 col = mix(col, mix(uBg, uPrimary, 0.45), veil * (1.0 - norm * 0.72) * 0.24);
             }
 
@@ -458,6 +459,12 @@ object WallpaperShaders {
 
             // Flowing feather barb curves sweeping bottom-left -> right -> up along right side
             float lineThick = mix(0.9, 2.2, uSoftness) * px;
+            float haloWidth = mix(0.008, 0.036, uSoftness);
+            float haloCutoff = haloWidth * 4.5 + lineThick;
+            float hClamped = clamp(h + 0.06, 0.001, 1.35);
+            float swayBaseMask = smoothstep(0.0, 0.65, h);
+            float swayBaseMask2 = smoothstep(0.05, 0.85, h);
+            float baseSwayAmp = mix(0.006, 0.082, uMotion);
 
             for (int i = 0; i < 26; i++) {
                 float fi = float(i);
@@ -467,31 +474,31 @@ object WallpaperShaders {
                 // S-curve sweep: rises from bottom-left (x≈-0.08), sweeps gracefully right & climbs upward
                 float reach = mix(0.18, 1.06, norm) * sweep;
                 float curvePower = mix(0.42, 1.15, norm);
-                float baseCurveX = -0.08 + pow(clamp(h + 0.06, 0.001, 1.35), curvePower) * reach;
+                float baseCurveX = -0.08 + pow(hClamped, curvePower) * reach;
 
                 // Organic feather sway controlled directly by the Sway & Flow slider (uMotion)
-                float swayAmt = mix(0.006, 0.082, uMotion) * (0.45 + norm * 0.95);
-                float flutter = sin(h * 3.8 - t * 0.58 + fi * 0.24 + s) * swayAmt * smoothstep(0.0, 0.65, h)
-                              + cos(h * 1.9 + t * 0.34 + fi * 0.14 - s * 0.5) * (swayAmt * 0.42) * smoothstep(0.05, 0.85, h);
-                float xCurve = baseCurveX + flutter;
-
-                // Slight depth parallax spread per strand layer (outer strands float slightly closer!)
-                xCurve += uTilt.x * (norm - 0.35) * 0.06;
+                float swayAmt = baseSwayAmp * (0.45 + norm * 0.95);
+                float flutter = sin(h * 3.8 - t * 0.58 + fi * 0.24 + s) * swayAmt * swayBaseMask
+                              + cos(h * 1.9 + t * 0.34 + fi * 0.14 - s * 0.5) * (swayAmt * 0.42) * swayBaseMask2;
+                float xCurve = baseCurveX + flutter + uTilt.x * (norm - 0.35) * 0.06;
 
                 // Distance in aspect-corrected space for uniform razor-sharp pixel width
                 float dx = abs((p.x - xCurve) * aspect);
-                // Keep strands graceful and tapering toward the top
+                // Early skip: avoids exp/smoothstep math on ~90% of pixels far from this strand
+                if (dx > haloCutoff) continue;
+
                 float tipFade = smoothstep(-0.05, 0.14, h) * (1.0 - smoothstep(mix(0.62, 1.02, 1.0 - norm * 0.32), 1.08, h));
+                if (tipFade <= 0.001) continue;
 
                 // Primary razor-thin pixel line
                 float core = (1.0 - smoothstep(lineThick * 0.45 - px, lineThick * 0.45 + px, dx)) * tipFade;
 
                 // Traveling live accent glow rising smoothly along each curved strand
                 float travelPhase = fract(h * 0.78 - t * (0.28 + norm * 0.14) + fi * 0.13 + s);
-                float emberPulse = exp(-pow((travelPhase - 0.5) / 0.18, 2.0));
+                float dp = (travelPhase - 0.5) / 0.18;
+                float emberPulse = exp(-dp * dp);
 
                 // Delicate soft halo glow around the line, amplified by traveling pulse
-                float haloWidth = mix(0.008, 0.036, uSoftness);
                 float halo = exp(-dx / haloWidth) * tipFade * glowAmt * (0.08 + emberPulse * 0.34);
 
                 vec3 strandColor = mix(uSecondary, uAccent, clamp(0.22 + norm * 0.4 + emberPulse * 0.75, 0.0, 1.0));
@@ -602,17 +609,16 @@ object WallpaperShaders {
                     dotPos = mix(c, d, (headDist - len1 - len2) / max(len3, 1e-5));
                 }
 
-                // Crisp moving data dot + soft tiny glow halo
+                // Crisp moving data dot + soft tiny glow halo (skip expensive exp when far away)
                 float toDot = length(tp - dotPos);
-                float dotRadius = max(lineW * 2.1, 0.0065);
-                float dotCore = 1.0 - smoothstep(dotRadius - px, dotRadius + px, toDot);
-                float dotGlow = exp(-toDot / (dotRadius * 3.8)) * mix(0.18, 0.55, uSoftness);
-
-                // Subtle trailing pulse highlight along the trace near the dot
-                float trail = exp(-toDot / 0.14) * lineMask * 0.65;
-
-                col = mix(col, uAccent, clamp(dotGlow + trail, 0.0, 1.0));
-                col = mix(col, uAccent, dotCore);
+                if (toDot < 0.22) {
+                    float dotRadius = max(lineW * 2.1, 0.0065);
+                    float dotCore = 1.0 - smoothstep(dotRadius - px, dotRadius + px, toDot);
+                    float dotGlow = exp(-toDot / (dotRadius * 3.8)) * mix(0.18, 0.55, uSoftness);
+                    float trail = exp(-toDot / 0.14) * lineMask * 0.65;
+                    col = mix(col, uAccent, clamp(dotGlow + trail, 0.0, 1.0));
+                    col = mix(col, uAccent, dotCore);
+                }
             }
 
             col = applyGrain(col, 0.013);
