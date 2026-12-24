@@ -218,12 +218,23 @@ data class WallpaperSpec(
 )
 
 @Serializable
-enum class SoundTimbre(val displayName: String) {
-    FELT_PIANO("Felt Piano"),
-    MARIMBA("Marimba"),
-    GLASS_CHIME("Glass Chime"),
-    SOFT_DROP("Soft Drop"),
-    TACTILE_CLICK("Tactile Click"),
+enum class SoundTimbre(val displayName: String, val isDigital: Boolean = false) {
+    SOFT_BEEP("Soft Beep", isDigital = true),
+    DIGITAL_PING("Digital Ping", isDigital = true),
+    MICRO_PULSE("Micro Pulse", isDigital = true),
+    CLEAN_BLIP("Clean Blip", isDigital = true),
+    SOFT_DROP("Soft Drop", isDigital = true),
+    TACTILE_CLICK("Tactile Click", isDigital = true),
+    FELT_PIANO("Felt Piano", isDigital = false),
+    MARIMBA("Marimba", isDigital = false),
+    GLASS_CHIME("Glass Chime", isDigital = false);
+
+    companion object {
+        val DIGITAL_LIST: List<SoundTimbre> = entries.filter { it.isDigital }
+        val MUSICAL_LIST: List<SoundTimbre> = listOf(
+            FELT_PIANO, MARIMBA, GLASS_CHIME, DIGITAL_PING, SOFT_BEEP, SOFT_DROP, MICRO_PULSE, CLEAN_BLIP, TACTILE_CLICK
+        )
+    }
 }
 
 @Serializable
@@ -244,7 +255,7 @@ enum class MusicalScale(val displayName: String, val semitones: IntArray) {
 @Serializable
 data class SoundSpec(
     val mode: SoundMode = SoundMode.NOTIFICATION,
-    val timbre: SoundTimbre = SoundTimbre.FELT_PIANO,
+    val timbre: SoundTimbre = SoundTimbre.SOFT_BEEP,
     val scale: MusicalScale = MusicalScale.MAJOR_PENTATONIC,
     val warmth: Float = 0.55f,         // 0f..1f (tone / filter brightness)
     val pitch: Float = 0.5f,           // 0f..1f (base note register)

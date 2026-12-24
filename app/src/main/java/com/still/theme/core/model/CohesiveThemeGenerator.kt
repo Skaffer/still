@@ -134,14 +134,16 @@ object CohesiveThemeGenerator {
             tiltParallax = true,
         )
 
+        val digitalPool = SoundTimbre.DIGITAL_LIST
+        val notificationTimbre = digitalPool[rng.nextInt(digitalPool.size)]
         val notification = SoundSpec(
             mode = SoundMode.NOTIFICATION,
-            timbre = mood.timbre,
+            timbre = notificationTimbre,
             scale = mood.scale,
             warmth = jitter(rng, mood.warmth, 0.12f),
-            pitch = jitter(rng, mood.pitch + 0.08f, 0.1f),
-            speedDecay = jitter(rng, 0.45f, 0.15f),
-            complexity = jitter(rng, 0.32f, 0.14f),
+            pitch = jitter(rng, 0.48f, 0.22f),
+            speedDecay = jitter(rng, 0.58f, 0.18f),
+            complexity = jitter(rng, 0.35f, 0.22f),
             seed = safeSeed + 17,
         )
 
