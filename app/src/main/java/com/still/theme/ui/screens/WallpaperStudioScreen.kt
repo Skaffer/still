@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Casino
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.still.theme.core.model.MinimalPalettes
 import com.still.theme.core.model.RefreshSchedule
 import com.still.theme.core.model.WallpaperSpec
@@ -63,52 +67,84 @@ fun WallpaperStudioScreen(
     isBusy: Boolean,
 ) {
     val c = StillThemeDefaults.colors
-    val dm = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
+    val dm = LocalContext.current.resources.displayMetrics
     val phoneAspectRatio = (dm.widthPixels.toFloat() / dm.heightPixels.coerceAtLeast(1).toFloat()).coerceIn(0.38f, 0.7f)
     var showTargetSheet by remember { mutableStateOf(false) }
+    var showFullscreenPreview by remember { mutableStateOf(false) }
 
     val effectivePhase = StillLiveWallpaperService.computeEffectiveDayPhase(refreshSchedule, dayPhase)
     val swatches = remember(spec.paletteId, spec.accentShift, effectivePhase) {
         MaterialYouPreviewExtractor.extract(spec, effectivePhase)
     }
+    val activePalette = MinimalPalettes.byId(spec.paletteId)
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-    ) {
-        item {
-            Spacer(modifier = Modifier.height(4.dp))
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Pinned preview & primary controls — always visible while adjusting sliders
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .height(216.dp)
+                    .aspectRatio(phoneAspectRatio)
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(1.dp, c.hairline, RoundedCornerShape(18.dp))
+                    .clickable { showFullscreenPreview = true },
             ) {
+                WallpaperPreviewSurface(
+                    spec = spec,
+                    dayPhase = effectivePhase,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 Box(
                     modifier = Modifier
-                        .height(340.dp)
-                        .aspectRatio(phoneAspectRatio)
-                        .clip(RoundedCornerShape(24.dp))
-                        .border(1.dp, c.hairline, RoundedCornerShape(24.dp)),
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(CircleShape)
+                        .background(c.surface.copy(alpha = 0.82f))
+                        .padding(5.dp),
                 ) {
-                    WallpaperPreviewSurface(
-                        spec = spec,
-                        dayPhase = effectivePhase,
-                        modifier = Modifier.fillMaxSize(),
+                    Icon(
+                        imageVector = Icons.Outlined.OpenInFull,
+                        contentDescription = "Expand preview",
+                        tint = c.ink,
+                        modifier = Modifier.size(12.dp),
                     )
-                    MaterialYouSwatches(
-                        swatches = swatches,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(10.dp),
-                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = spec.style.displayName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.ink,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "${activePalette.name} · #${spec.seed}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.inkSubtle,
+                            maxLines = 1,
+                        )
+                    }
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(10.dp)
                             .clip(CircleShape)
-                            .background(c.surface.copy(alpha = 0.88f))
-                            .border(1.dp, c.hairline.copy(alpha = 0.7f), CircleShape)
+                            .background(c.surfaceElevated)
+                            .border(1.dp, c.hairline, CircleShape)
                             .clickable { viewModel.randomizeWallpaperSeed() }
                             .padding(8.dp),
                     ) {
@@ -119,172 +155,180 @@ fun WallpaperStudioScreen(
                             modifier = Modifier.size(16.dp),
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(10.dp)
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(c.surface.copy(alpha = 0.86f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = "SEED ${spec.seed}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.inkMuted,
-                        )
-                    }
                 }
-            }
-        }
 
-        // Apply Bar
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+                MaterialYouSwatches(swatches = swatches)
+
                 MonochromeButton(
                     text = "Set Static",
                     onClick = { showTargetSheet = true },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
                     loading = isBusy,
                 )
                 MonochromeButton(
                     text = "Set Live",
                     onClick = { viewModel.applyLiveWallpaper() },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
                     outlined = true,
                 )
             }
         }
 
-        // Style Selector (8 styles)
-        item {
-            Text("STYLE (8)", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
-            Spacer(modifier = Modifier.height(8.dp))
-            MinimalPillSelector(
-                items = WallpaperStyle.entries,
-                selected = spec.style,
-                label = { it.displayName },
-                onSelect = { style -> viewModel.updateWallpaper { it.copy(style = style) } },
-            )
-        }
+        HairlineDivider()
 
-        // Curated Palettes
-        item {
-            val activePalette = MinimalPalettes.byId(spec.paletteId)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("PALETTE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
-                Text(activePalette.name, style = MaterialTheme.typography.labelSmall, color = c.ink)
+        // Scrollable controls tray underneath the pinned preview
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+                MinimalPillSelector(
+                    items = WallpaperStyle.entries,
+                    selected = spec.style,
+                    label = { it.displayName },
+                    onSelect = { style -> viewModel.updateWallpaper { it.copy(style = style) } },
+                )
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                MinimalPalettes.ALL.forEach { pal ->
-                    val selected = pal.id == spec.paletteId
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) c.ink else c.hairline,
-                                shape = CircleShape,
-                            )
-                            .padding(if (selected) 3.dp else 0.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF000000L or pal.secondaryHex))
-                            .clickable {
-                                viewModel.updateWallpaper { it.copy(paletteId = pal.id) }
-                            },
-                    ) {
+
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    MinimalPalettes.ALL.forEach { pal ->
+                        val selected = pal.id == spec.paletteId
                         Box(
                             modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .size(16.dp)
-                                .background(Color(0xFF000000L or pal.accentHex))
-                        )
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) c.ink else c.hairline,
+                                    shape = CircleShape,
+                                )
+                                .padding(if (selected) 3.dp else 0.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF000000L or pal.secondaryHex))
+                                .clickable {
+                                    viewModel.updateWallpaper { it.copy(paletteId = pal.id) }
+                                },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(13.dp)
+                                    .background(Color(0xFF000000L or pal.accentHex))
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // 4 Style Sliders + Accent Shift
-        item {
-            HairlineDivider()
-            Spacer(modifier = Modifier.height(14.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                TactileSlider(
-                    label = spec.style.scaleLabel,
-                    value = spec.scale,
-                    onValueChange = { v -> viewModel.updateWallpaper { it.copy(scale = v) } },
-                )
-                TactileSlider(
-                    label = spec.style.complexityLabel,
-                    value = spec.complexity,
-                    onValueChange = { v -> viewModel.updateWallpaper { it.copy(complexity = v) } },
-                )
-                TactileSlider(
-                    label = spec.style.softnessLabel,
-                    value = spec.softness,
-                    onValueChange = { v -> viewModel.updateWallpaper { it.copy(softness = v) } },
-                )
-                TactileSlider(
-                    label = spec.style.motionLabel,
-                    value = spec.motionSpeed,
-                    onValueChange = { v -> viewModel.updateWallpaper { it.copy(motionSpeed = v) } },
-                )
-                TactileSlider(
-                    label = "Accent Tweak",
-                    value = spec.accentShift,
-                    valueRange = -1f..1f,
-                    readoutText = "${(spec.accentShift * 100).toInt()}",
-                    onValueChange = { v -> viewModel.updateWallpaper { it.copy(accentShift = v) } },
-                )
-            }
-        }
-
-        // Live Parallax & Auto-Refresh
-        item {
-            HairlineDivider()
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Tilt Parallax", style = MaterialTheme.typography.titleMedium, color = c.ink)
-                    Text(
-                        "Subtle live drift on device tilt (pauses in Battery Saver).",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.inkMuted,
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TactileSlider(
+                        label = spec.style.scaleLabel,
+                        value = spec.scale,
+                        onValueChange = { v -> viewModel.updateWallpaper { it.copy(scale = v) } },
+                    )
+                    TactileSlider(
+                        label = spec.style.complexityLabel,
+                        value = spec.complexity,
+                        onValueChange = { v -> viewModel.updateWallpaper { it.copy(complexity = v) } },
+                    )
+                    TactileSlider(
+                        label = spec.style.softnessLabel,
+                        value = spec.softness,
+                        onValueChange = { v -> viewModel.updateWallpaper { it.copy(softness = v) } },
+                    )
+                    TactileSlider(
+                        label = spec.style.motionLabel,
+                        value = spec.motionSpeed,
+                        onValueChange = { v -> viewModel.updateWallpaper { it.copy(motionSpeed = v) } },
+                    )
+                    TactileSlider(
+                        label = "Accent Tweak",
+                        value = spec.accentShift,
+                        valueRange = -1f..1f,
+                        readoutText = "${(spec.accentShift * 100).toInt()}",
+                        onValueChange = { v -> viewModel.updateWallpaper { it.copy(accentShift = v) } },
                     )
                 }
-                Switch(
-                    checked = spec.tiltParallax,
-                    onCheckedChange = { on -> viewModel.updateWallpaper { it.copy(tiltParallax = on) } },
+            }
+
+            item {
+                HairlineDivider()
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Tilt Parallax", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                        Text(
+                            "Subtle live drift on device tilt (pauses in Battery Saver).",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.inkMuted,
+                        )
+                    }
+                    Switch(
+                        checked = spec.tiltParallax,
+                        onCheckedChange = { on -> viewModel.updateWallpaper { it.copy(tiltParallax = on) } },
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("AUTO-REFRESH SCHEDULE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                Spacer(modifier = Modifier.height(8.dp))
+                MinimalPillSelector(
+                    items = RefreshSchedule.entries,
+                    selected = refreshSchedule,
+                    label = { it.displayName },
+                    onSelect = { viewModel.setRefreshSchedule(it) },
                 )
             }
-            Spacer(modifier = Modifier.height(14.dp))
-            Text("AUTO-REFRESH SCHEDULE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
-            Spacer(modifier = Modifier.height(8.dp))
-            MinimalPillSelector(
-                items = RefreshSchedule.entries,
-                selected = refreshSchedule,
-                label = { it.displayName },
-                onSelect = { viewModel.setRefreshSchedule(it) },
-            )
-        }
 
-        item { Spacer(modifier = Modifier.height(28.dp)) }
+            item { Spacer(modifier = Modifier.height(24.dp)) }
+        }
+    }
+
+    if (showFullscreenPreview) {
+        Dialog(
+            onDismissRequest = { showFullscreenPreview = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { showFullscreenPreview = false },
+            ) {
+                WallpaperPreviewSurface(
+                    spec = spec,
+                    dayPhase = effectivePhase,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 36.dp)
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(c.surface.copy(alpha = 0.82f))
+                        .border(1.dp, c.hairline.copy(alpha = 0.6f), RoundedCornerShape(100.dp))
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = "TAP ANYWHERE TO CLOSE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.ink,
+                    )
+                }
+            }
+        }
     }
 
     if (showTargetSheet) {
