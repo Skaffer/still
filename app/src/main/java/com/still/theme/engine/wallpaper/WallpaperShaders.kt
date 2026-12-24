@@ -31,6 +31,7 @@ object WallpaperShaders {
         uniform float uScale;
         uniform float uComplexity;
         uniform float uSoftness;
+        uniform float uMotion;
         uniform float uSeed;
         uniform vec2 uTilt;
         uniform vec3 uBg;
@@ -468,8 +469,10 @@ object WallpaperShaders {
                 float curvePower = mix(0.42, 1.15, norm);
                 float baseCurveX = -0.08 + pow(clamp(h + 0.06, 0.001, 1.35), curvePower) * reach;
 
-                // Subtle organic feather flutter near upper tips
-                float flutter = sin(h * 4.4 - t * 0.55 + fi * 0.28 + s) * (0.012 + norm * 0.024) * smoothstep(0.0, 0.7, h);
+                // Organic feather sway controlled directly by the Sway & Flow slider (uMotion)
+                float swayAmt = mix(0.006, 0.082, uMotion) * (0.45 + norm * 0.95);
+                float flutter = sin(h * 3.8 - t * 0.58 + fi * 0.24 + s) * swayAmt * smoothstep(0.0, 0.65, h)
+                              + cos(h * 1.9 + t * 0.34 + fi * 0.14 - s * 0.5) * (swayAmt * 0.42) * smoothstep(0.05, 0.85, h);
                 float xCurve = baseCurveX + flutter;
 
                 // Slight depth parallax spread per strand layer (outer strands float slightly closer!)

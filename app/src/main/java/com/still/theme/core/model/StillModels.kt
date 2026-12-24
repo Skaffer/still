@@ -83,7 +83,7 @@ enum class WallpaperStyle(
         scaleLabel = "Sweep",
         complexityLabel = "Strands",
         softnessLabel = "Glow",
-        motionLabel = "Flow",
+        motionLabel = "Sway & Flow",
         shaderId = 8,
     ),
     CIRCUIT_TRACE(

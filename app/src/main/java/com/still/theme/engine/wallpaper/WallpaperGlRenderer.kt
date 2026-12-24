@@ -48,6 +48,7 @@ class WallpaperGlRenderer(
     private var uScaleLoc = -1
     private var uComplexityLoc = -1
     private var uSoftnessLoc = -1
+    private var uMotionLoc = -1
     private var uSeedLoc = -1
     private var uTiltLoc = -1
     private var uBgLoc = -1
@@ -132,6 +133,7 @@ class WallpaperGlRenderer(
         GLES30.glUniform1f(uScaleLoc, spec.scale)
         GLES30.glUniform1f(uComplexityLoc, spec.complexity)
         GLES30.glUniform1f(uSoftnessLoc, spec.softness)
+        GLES30.glUniform1f(uMotionLoc, spec.motionSpeed)
         GLES30.glUniform1f(uSeedLoc, spec.seed.toFloat())
         GLES30.glUniform2f(
             uTiltLoc,
@@ -193,6 +195,7 @@ class WallpaperGlRenderer(
         uScaleLoc = GLES30.glGetUniformLocation(program, "uScale")
         uComplexityLoc = GLES30.glGetUniformLocation(program, "uComplexity")
         uSoftnessLoc = GLES30.glGetUniformLocation(program, "uSoftness")
+        uMotionLoc = GLES30.glGetUniformLocation(program, "uMotion")
         uSeedLoc = GLES30.glGetUniformLocation(program, "uSeed")
         uTiltLoc = GLES30.glGetUniformLocation(program, "uTilt")
         uBgLoc = GLES30.glGetUniformLocation(program, "uBg")
