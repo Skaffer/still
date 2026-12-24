@@ -152,22 +152,16 @@ fun SoundStudioScreen(
             }
         }
 
-        // Timbre Selector (Digital-first for Notifications, full palette for Ringtones/Alarms)
+        // Unified Digital Tone Palette (shared across Notifications, Ringtones & Alarms)
         item {
-            val isNotif = activeMode == SoundMode.NOTIFICATION
             Text(
-                text = if (isNotif) "DIGITAL TONE" else "SOUND TIMBRE",
+                text = "DIGITAL TONE",
                 style = MaterialTheme.typography.labelSmall,
                 color = c.inkSubtle,
             )
             Spacer(modifier = Modifier.height(8.dp))
-            val timbreOptions = if (isNotif) {
-                SoundTimbre.DIGITAL_LIST
-            } else {
-                SoundTimbre.MUSICAL_LIST
-            }
             MinimalPillSelector(
-                items = timbreOptions,
+                items = SoundTimbre.entries,
                 selected = spec.timbre,
                 label = { it.displayName },
                 onSelect = { t -> viewModel.updateActiveSound { it.copy(timbre = t) } },

@@ -25,9 +25,9 @@ object AcousticSynthEngine {
     fun generate(spec: SoundSpec): GeneratedAudio {
         val rng = Random(spec.seed)
         val durationSec = when (spec.mode) {
-            SoundMode.NOTIFICATION -> 0.22f + (1f - spec.speedDecay) * 0.50f
-            SoundMode.RINGTONE -> 8.0f + (1f - spec.speedDecay) * 6.0f
-            SoundMode.ALARM -> 18.0f + (1f - spec.speedDecay) * 6.0f
+            SoundMode.NOTIFICATION -> 0.22f + (1f - spec.speedDecay) * 0.46f
+            SoundMode.RINGTONE -> 3.8f + (1f - spec.speedDecay) * 2.0f
+            SoundMode.ALARM -> 12.0f + (1f - spec.speedDecay) * 4.0f
         }
         val frameCount = (durationSec * SAMPLE_RATE).roundToInt().coerceAtLeast(SAMPLE_RATE / 6)
         val left = FloatArray(frameCount)
@@ -35,9 +35,9 @@ object AcousticSynthEngine {
         val onsets = mutableListOf<NoteOnset>()
 
         val baseMidi = when (spec.mode) {
-            SoundMode.NOTIFICATION -> 72f + spec.pitch * 16f  // C5..E6 crisp soft digital range
-            SoundMode.RINGTONE -> 57f + spec.pitch * 14f      // A3..B4
-            SoundMode.ALARM -> 55f + spec.pitch * 12f         // G3..G4
+            SoundMode.NOTIFICATION -> 72f + spec.pitch * 16f  // C5..E6 crisp digital range
+            SoundMode.RINGTONE -> 69f + spec.pitch * 15f      // A4..C6 clear modern ring range
+            SoundMode.ALARM -> 64f + spec.pitch * 14f         // E4..F#5 gentle wake-up range
         }
 
         when (spec.mode) {
@@ -46,29 +46,25 @@ object AcousticSynthEngine {
             SoundMode.ALARM -> renderAlarm(spec, rng, baseMidi, durationSec, left, right, onsets)
         }
 
-        // Warm one-pole low-pass filter controlled by warmth slider (warm = softer cutoff)
-        val cutoffHz = if (spec.mode == SoundMode.NOTIFICATION) {
-            1400f + (1f - spec.warmth) * 6200f
-        } else {
-            950f + (1f - spec.warmth) * 6800f
-        }
+        // Clean one-pole low-pass filter controlled by warmth slider
+        val cutoffHz = 1400f + (1f - spec.warmth) * 6400f
         val rc = 1.0 / (TWO_PI * cutoffHz)
         val dt = 1.0 / SAMPLE_RATE
         val alpha = (dt / (rc + dt)).toFloat()
         applyOnePoleLowPass(left, alpha)
         applyOnePoleLowPass(right, alpha)
 
-        // Very dry intimate room tail for notifications; gentle stereo space for ringtones/alarms
-        val reverbWet = if (spec.mode == SoundMode.NOTIFICATION) {
-            0.03f + spec.warmth * 0.045f
-        } else {
-            0.14f + spec.warmth * 0.14f
+        // Clean dry minimal space so digital tones stay crisp and unified
+        val reverbWet = when (spec.mode) {
+            SoundMode.NOTIFICATION -> 0.03f + spec.warmth * 0.045f
+            SoundMode.RINGTONE -> 0.05f + spec.warmth * 0.05f
+            SoundMode.ALARM -> 0.08f + spec.warmth * 0.06f
         }
         applySubtleReverb(left, right, wet = reverbWet)
 
-        // Seamless edge fades so tones never click
-        val fadeInFrames = (SAMPLE_RATE * if (spec.mode == SoundMode.NOTIFICATION) 0.005f else 0.012f).roundToInt()
-        val fadeOutFrames = (SAMPLE_RATE * if (spec.mode == SoundMode.NOTIFICATION) 0.025f else 0.18f).roundToInt()
+        // Seamless edge fades so loops never click
+        val fadeInFrames = (SAMPLE_RATE * 0.006f).roundToInt()
+        val fadeOutFrames = (SAMPLE_RATE * if (spec.mode == SoundMode.NOTIFICATION) 0.025f else 0.06f).roundToInt()
         for (i in 0 until fadeInFrames.coerceAtMost(frameCount)) {
             val g = i.toFloat() / fadeInFrames
             left[i] *= g
@@ -157,6 +153,10 @@ object AcousticSynthEngine {
         }
     }
 
+    /**
+     * Crisp, repeating minimalist digital ring pattern:
+     * a tight rhythmic pulse cell (2–5 blips) followed by a clean breathing pause — no slow song chords.
+     */
     private fun renderRingtone(
         spec: SoundSpec,
         rng: Random,
@@ -167,62 +167,57 @@ object AcousticSynthEngine {
         onsets: MutableList<NoteOnset>,
     ) {
         val scale = spec.scale.semitones
-        val stepSec = 0.26f + (1f - spec.speedDecay) * 0.22f
-        val barSteps = 4
-        val chordRoots = intArrayOf(0, 3, 2, 4) // calm minimalist progression
-        val density = 0.35f + spec.complexity * 0.52f
+        val cellNotes = (2 + (spec.complexity * 3.2f).roundToInt()).coerceIn(2, 5)
+        val stepSec = 0.095f + (1f - spec.speedDecay) * 0.085f
+        val pulseDecaySec = if (spec.timbre == SoundTimbre.TACTILE_CLICK) {
+            0.065f + (1f - spec.speedDecay) * 0.045f
+        } else {
+            0.085f + (1f - spec.speedDecay) * 0.11f
+        }
+        val phraseGapSec = 0.28f + (1f - spec.speedDecay) * 0.34f
+
+        // Generate one memorable, cohesive digital motif cell
+        val degrees = IntArray(cellNotes) { i ->
+            if (i == 0) rng.nextInt(2)
+            else rng.nextInt(scale.size.coerceAtMost(6))
+        }
+        val accentMask = BooleanArray(cellNotes) { i -> i == 0 || (i == cellNotes - 1 && cellNotes >= 4) }
+        val microSync = FloatArray(cellNotes) { i ->
+            if (i > 0 && rng.nextFloat() < 0.25f) stepSec * 1.45f else stepSec
+        }
 
         var timeSec = 0.06f
-        var step = 0
-        while (timeSec < durationSec - 0.55f) {
-            val barIdx = (step / barSteps) % chordRoots.size
-            val beatInBar = step % barSteps
-            val rootDegree = chordRoots[barIdx]
-
-            // Soft bass/pad root on beat 0 of each bar
-            if (beatInBar == 0) {
-                val rootFreq = midiToHz(baseMidi - 12f + scale[rootDegree % scale.size])
-                val pan = -0.18f
-                renderNote(
-                    timbre = if (spec.timbre == SoundTimbre.TACTILE_CLICK) SoundTimbre.FELT_PIANO else spec.timbre,
-                    freqHz = rootFreq,
-                    startSec = timeSec,
-                    decaySec = stepSec * 3.8f,
-                    velocity = 0.52f,
-                    pan = pan,
-                    warmth = spec.warmth,
-                    rng = rng,
-                    left = left,
-                    right = right,
-                )
-            }
-
-            // Minimalist melodic motif notes
-            val playChance = when (beatInBar) {
-                0 -> 0.85f
-                2 -> density
-                else -> density * 0.55f
-            }
-            if (rng.nextFloat() < playChance) {
-                val deg = (rootDegree + rng.nextInt(4)) % scale.size
+        var phrase = 0
+        while (timeSec < durationSec - 0.38f) {
+            var cursor = timeSec
+            for (i in 0 until cellNotes) {
+                if (cursor >= durationSec - 0.18f) break
+                // Subtle variation on alternate phrases (keeps pattern hypnotic, not robotic)
+                val degShift = if (phrase % 2 == 1 && i == cellNotes - 1) 1 else 0
+                val deg = (degrees[i] + degShift).coerceIn(0, scale.lastIndex)
                 val freq = midiToHz(baseMidi + scale[deg])
-                val vel = if (beatInBar == 0) 0.86f else 0.56f + rng.nextFloat() * 0.22f
-                val decay = stepSec * (1.8f + (1f - spec.speedDecay) * 1.4f)
-                val pan = (rng.nextFloat() * 0.6f - 0.3f)
-                renderNote(spec.timbre, freq, timeSec, decay, vel, pan, spec.warmth, rng, left, right)
+                val vel = if (accentMask[i]) 0.90f else 0.64f
+                val pan = ((i.toFloat() / (cellNotes - 1).coerceAtLeast(1)) - 0.5f) * 0.30f
+
+                renderNote(spec.timbre, freq, cursor, pulseDecaySec, vel, pan, spec.warmth, rng, left, right)
                 onsets += NoteOnset(
-                    timeMs = (timeSec * 1000f).roundToInt(),
+                    timeMs = (cursor * 1000f).roundToInt(),
                     velocity = vel,
-                    durationMs = (stepSec * 650f).roundToInt(),
+                    durationMs = (pulseDecaySec * 480f).roundToInt().coerceAtLeast(28),
                     frequencyHz = freq,
                 )
+                cursor += microSync[i]
             }
-
-            timeSec += stepSec
-            step++
+            // Alternate tight double-ring feel with calm pause
+            val gap = if (phrase % 2 == 0) phraseGapSec * 0.72f else phraseGapSec * 1.25f
+            timeSec = cursor + gap
+            phrase++
         }
     }
 
+    /**
+     * Cohesive minimalist digital alarm: repeating clean 3-pulse telemetry cells that gently brighten & rise.
+     */
     private fun renderAlarm(
         spec: SoundSpec,
         rng: Random,
@@ -233,36 +228,36 @@ object AcousticSynthEngine {
         onsets: MutableList<NoteOnset>,
     ) {
         val scale = spec.scale.semitones
-        val baseStepSec = 0.62f + (1f - spec.speedDecay) * 0.38f
-        var timeSec = 0.12f
-        var step = 0
+        val cellNotes = (2 + (spec.complexity * 2.4f).roundToInt()).coerceIn(2, 4)
+        val degrees = IntArray(cellNotes) { i -> (i * 2) % scale.size.coerceAtMost(6) }
+        val baseStepSec = 0.14f + (1f - spec.speedDecay) * 0.10f
+        val baseGapSec = 0.95f + (1f - spec.speedDecay) * 0.65f
 
-        while (timeSec < durationSec - 1.0f) {
+        var timeSec = 0.10f
+        var cycle = 0
+        while (timeSec < durationSec - 0.65f) {
             val progress = (timeSec / durationSec).coerceIn(0f, 1f)
-            // Progressive gentle crescendo from whisper to calm wake-up level
-            val crescendo = 0.18f + 0.82f * progress.pow(1.35f)
-            val rootIdx = (step / 3) % 4
-            val deg = (rootIdx + (step % 3) * 2) % scale.size
-            val octaveLift = if (progress > 0.65f && step % 4 == 2) 12f else 0f
-            val freq = midiToHz(baseMidi + scale[deg] + octaveLift)
-            val decay = baseStepSec * 2.6f
-            val pan = sin(step * 0.7).toFloat() * 0.32f
+            val crescendo = 0.18f + 0.82f * progress.pow(1.25f)
+            val liftSemis = if (progress > 0.62f && cycle % 2 == 1) 12f else 0f
+            val stepSec = baseStepSec * (1.0f - progress * 0.18f)
 
-            renderNote(spec.timbre, freq, timeSec, decay, crescendo * 0.82f, pan, spec.warmth, rng, left, right)
-            if (progress > 0.35f && step % 2 == 0) {
-                val harmonyFreq = midiToHz(baseMidi + scale[(deg + 2) % scale.size])
-                renderNote(spec.timbre, harmonyFreq, timeSec + 0.08f, decay * 0.9f, crescendo * 0.42f, -pan, spec.warmth, rng, left, right)
+            var cursor = timeSec
+            for (i in 0 until cellNotes) {
+                if (cursor >= durationSec - 0.25f) break
+                val freq = midiToHz(baseMidi + scale[degrees[i]] + liftSemis)
+                val decay = 0.11f + (1f - spec.speedDecay) * 0.16f
+                val pan = ((i.toFloat() / (cellNotes - 1).coerceAtLeast(1)) - 0.5f) * 0.24f
+                renderNote(spec.timbre, freq, cursor, decay, crescendo * (0.85f - i * 0.08f), pan, spec.warmth, rng, left, right)
+                onsets += NoteOnset(
+                    timeMs = (cursor * 1000f).roundToInt(),
+                    velocity = crescendo,
+                    durationMs = (decay * 450f).roundToInt().coerceAtLeast(30),
+                    frequencyHz = freq,
+                )
+                cursor += stepSec
             }
-            onsets += NoteOnset(
-                timeMs = (timeSec * 1000f).roundToInt(),
-                velocity = crescendo,
-                durationMs = (baseStepSec * 500f).roundToInt(),
-                frequencyHz = freq,
-            )
-
-            // Gently quicken cadence slightly in the final third
-            timeSec += baseStepSec * (1.0f - progress * 0.22f * spec.complexity)
-            step++
+            timeSec = cursor + baseGapSec * (1.0f - progress * 0.35f)
+            cycle++
         }
     }
 
@@ -326,31 +321,6 @@ object AcousticSynthEngine {
                     val attack = (1.0 - exp(-t * 500.0))
                     val env = attack * exp(-t * (9.5 / decaySec))
                     sin(TWO_PI * glide * t) * env
-                }
-                SoundTimbre.FELT_PIANO -> {
-                    val attack = (1.0 - exp(-t * 140.0))
-                    val env = attack * exp(-t * (4.2 / decaySec))
-                    val fundamental = sin(TWO_PI * freqHz * t)
-                    val h2 = sin(TWO_PI * freqHz * 2.0 * t) * 0.28 * harmonicBright * exp(-t * 6.5)
-                    val h3 = sin(TWO_PI * freqHz * 3.0 * t) * 0.08 * harmonicBright * exp(-t * 11.0)
-                    val feltThump = (rng.nextFloat() * 2f - 1f) * 0.03 * exp(-t * 180.0)
-                    (fundamental + h2 + h3 + feltThump) * env
-                }
-                SoundTimbre.MARIMBA -> {
-                    val attack = (1.0 - exp(-t * 280.0))
-                    val env = attack * exp(-t * (6.2 / decaySec))
-                    val f1 = sin(TWO_PI * freqHz * t)
-                    val f4 = sin(TWO_PI * freqHz * 3.99 * t) * 0.24 * harmonicBright * exp(-t * 18.0)
-                    val f10 = sin(TWO_PI * freqHz * 2.0 * t) * 0.11 * exp(-t * 10.0)
-                    (f1 + f4 + f10) * env
-                }
-                SoundTimbre.GLASS_CHIME -> {
-                    val attack = (1.0 - exp(-t * 360.0))
-                    val env = attack * exp(-t * (3.0 / decaySec))
-                    val c1 = sin(TWO_PI * freqHz * t) * 0.78
-                    val c2 = sin(TWO_PI * freqHz * 2.756 * t) * 0.18 * harmonicBright * exp(-t * 3.8)
-                    val c3 = sin(TWO_PI * freqHz * 5.404 * t) * 0.08 * harmonicBright * exp(-t * 7.5)
-                    (c1 + c2 + c3) * env
                 }
                 SoundTimbre.SOFT_DROP -> {
                     // Pure clean pitch-rising resonant droplet
