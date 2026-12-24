@@ -22,11 +22,11 @@ enum class WallpaperStyle(
         motionLabel = "Motion",
         shaderId = 0,
     ),
-    TOPO_CONTOURS(
-        displayName = "Topo Contours",
-        scaleLabel = "Zoom",
-        complexityLabel = "Elevation",
-        softnessLabel = "Line Weight",
+    FINE_LINES(
+        displayName = "Fine Lines",
+        scaleLabel = "Spacing",
+        complexityLabel = "Lines",
+        softnessLabel = "Weight",
         motionLabel = "Motion",
         shaderId = 1,
     ),
@@ -46,11 +46,11 @@ enum class WallpaperStyle(
         motionLabel = "Motion",
         shaderId = 3,
     ),
-    SWISS_GEOMETRY(
-        displayName = "Swiss Geometry",
-        scaleLabel = "Proportion",
-        complexityLabel = "Forms",
-        softnessLabel = "Edge Haze",
+    SINGLE_ARC(
+        displayName = "Single Arc",
+        scaleLabel = "Scale",
+        complexityLabel = "Strokes",
+        softnessLabel = "Weight",
         motionLabel = "Motion",
         shaderId = 4,
     ),

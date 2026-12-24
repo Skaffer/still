@@ -21,7 +21,7 @@ object CohesiveThemeGenerator {
         MoodTemplate(
             name = "Quiet Slate",
             paletteIds = listOf(1, 11, 2),
-            styles = listOf(WallpaperStyle.TOPO_CONTOURS, WallpaperStyle.DOT_MATRIX, WallpaperStyle.HORIZON_MIST),
+            styles = listOf(WallpaperStyle.FINE_LINES, WallpaperStyle.DOT_MATRIX, WallpaperStyle.HORIZON_MIST),
             timbre = SoundTimbre.GLASS_CHIME,
             scale = MusicalScale.SUSPENDED,
             hapticStyle = HapticStyle.CRISP_TICKS,
@@ -32,7 +32,7 @@ object CohesiveThemeGenerator {
         MoodTemplate(
             name = "Morning Cedar",
             paletteIds = listOf(0, 5, 10),
-            styles = listOf(WallpaperStyle.MESH_AURORA, WallpaperStyle.SILK_WAVES, WallpaperStyle.SWISS_GEOMETRY),
+            styles = listOf(WallpaperStyle.MESH_AURORA, WallpaperStyle.SILK_WAVES, WallpaperStyle.SINGLE_ARC),
             timbre = SoundTimbre.MARIMBA,
             scale = MusicalScale.MAJOR_PENTATONIC,
             hapticStyle = HapticStyle.SOFT_PULSE,
@@ -54,7 +54,7 @@ object CohesiveThemeGenerator {
         MoodTemplate(
             name = "Warm Sand",
             paletteIds = listOf(10, 12, 8),
-            styles = listOf(WallpaperStyle.HORIZON_MIST, WallpaperStyle.SWISS_GEOMETRY, WallpaperStyle.TOPO_CONTOURS),
+            styles = listOf(WallpaperStyle.HORIZON_MIST, WallpaperStyle.SINGLE_ARC, WallpaperStyle.FINE_LINES),
             timbre = SoundTimbre.SOFT_DROP,
             scale = MusicalScale.LYDIAN_BRIGHT,
             hapticStyle = HapticStyle.HEARTBEAT,
@@ -65,7 +65,7 @@ object CohesiveThemeGenerator {
         MoodTemplate(
             name = "Soft Pine",
             paletteIds = listOf(3, 13, 7),
-            styles = listOf(WallpaperStyle.SILK_WAVES, WallpaperStyle.TOPO_CONTOURS, WallpaperStyle.FROSTED_ORBS),
+            styles = listOf(WallpaperStyle.SILK_WAVES, WallpaperStyle.FINE_LINES, WallpaperStyle.FROSTED_ORBS),
             timbre = SoundTimbre.FELT_PIANO,
             scale = MusicalScale.MAJOR_PENTATONIC,
             hapticStyle = HapticStyle.SOFT_PULSE,
@@ -87,7 +87,7 @@ object CohesiveThemeGenerator {
         MoodTemplate(
             name = "Charcoal Dusk",
             paletteIds = listOf(6, 1, 9),
-            styles = listOf(WallpaperStyle.SWISS_GEOMETRY, WallpaperStyle.DOT_MATRIX, WallpaperStyle.HORIZON_MIST),
+            styles = listOf(WallpaperStyle.SINGLE_ARC, WallpaperStyle.DOT_MATRIX, WallpaperStyle.HORIZON_MIST),
             timbre = SoundTimbre.TACTILE_CLICK,
             scale = MusicalScale.CALM_MINOR,
             hapticStyle = HapticStyle.CRISP_TICKS,

@@ -66,6 +66,8 @@ fun PacksScreen(
     isBusy: Boolean,
 ) {
     val c = StillThemeDefaults.colors
+    val dm = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
+    val phoneAspectRatio = (dm.widthPixels.toFloat() / dm.heightPixels.coerceAtLeast(1).toFloat()).coerceIn(0.38f, 0.7f)
     val clipboard = LocalClipboardManager.current
     var showApplySheet by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
@@ -95,39 +97,51 @@ fun PacksScreen(
             )
         }
 
-        // Hero Preview Card
+        // Hero Preview Card (exact phone aspect ratio)
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(250.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(1.dp, c.hairline, RoundedCornerShape(20.dp)),
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(c.surfaceElevated)
+                    .border(1.dp, c.hairline, RoundedCornerShape(22.dp))
+                    .padding(vertical = 18.dp, horizontal = 16.dp),
             ) {
-                WallpaperPreviewSurface(
-                    spec = activePack.wallpaper,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                MaterialYouSwatches(
-                    swatches = swatches,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(14.dp),
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(14.dp)
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(c.surface.copy(alpha = 0.86f))
-                        .border(1.dp, c.hairline.copy(alpha = 0.7f), RoundedCornerShape(100.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "${activePack.wallpaper.style.displayName} · ${activePack.ringtone.timbre.displayName} · ${activePack.haptic.style.displayName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.ink,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .height(236.dp)
+                            .aspectRatio(phoneAspectRatio)
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, c.hairline, RoundedCornerShape(18.dp)),
+                    ) {
+                        WallpaperPreviewSurface(
+                            spec = activePack.wallpaper,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MaterialYouSwatches(swatches = swatches)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("WALLPAPER", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                            Text(activePack.wallpaper.style.displayName, style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("SOUND", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                            Text(activePack.ringtone.timbre.displayName, style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("HAPTIC", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                            Text(activePack.haptic.style.displayName, style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                        }
+                    }
                 }
             }
         }

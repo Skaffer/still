@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,6 +63,8 @@ fun WallpaperStudioScreen(
     isBusy: Boolean,
 ) {
     val c = StillThemeDefaults.colors
+    val dm = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
+    val phoneAspectRatio = (dm.widthPixels.toFloat() / dm.heightPixels.coerceAtLeast(1).toFloat()).coerceIn(0.38f, 0.7f)
     var showTargetSheet by remember { mutableStateOf(false) }
 
     val effectivePhase = StillLiveWallpaperService.computeEffectiveDayPhase(refreshSchedule, dayPhase)
@@ -78,53 +81,58 @@ fun WallpaperStudioScreen(
         item {
             Spacer(modifier = Modifier.height(4.dp))
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(280.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .border(1.dp, c.hairline, RoundedCornerShape(22.dp)),
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
             ) {
-                WallpaperPreviewSurface(
-                    spec = spec,
-                    dayPhase = effectivePhase,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                MaterialYouSwatches(
-                    swatches = swatches,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(14.dp),
-                )
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(14.dp)
-                        .clip(CircleShape)
-                        .background(c.surface.copy(alpha = 0.88f))
-                        .border(1.dp, c.hairline.copy(alpha = 0.7f), CircleShape)
-                        .clickable { viewModel.randomizeWallpaperSeed() }
-                        .padding(10.dp),
+                        .height(340.dp)
+                        .aspectRatio(phoneAspectRatio)
+                        .clip(RoundedCornerShape(24.dp))
+                        .border(1.dp, c.hairline, RoundedCornerShape(24.dp)),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Casino,
-                        contentDescription = "Randomize Seed",
-                        tint = c.ink,
-                        modifier = Modifier.size(18.dp),
+                    WallpaperPreviewSurface(
+                        spec = spec,
+                        dayPhase = effectivePhase,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(14.dp)
-                        .clip(RoundedCornerShape(100.dp))
-                        .background(c.surface.copy(alpha = 0.86f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "SEED ${spec.seed}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.inkMuted,
+                    MaterialYouSwatches(
+                        swatches = swatches,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp),
                     )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .clip(CircleShape)
+                            .background(c.surface.copy(alpha = 0.88f))
+                            .border(1.dp, c.hairline.copy(alpha = 0.7f), CircleShape)
+                            .clickable { viewModel.randomizeWallpaperSeed() }
+                            .padding(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Casino,
+                            contentDescription = "Randomize Seed",
+                            tint = c.ink,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(10.dp)
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(c.surface.copy(alpha = 0.86f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            text = "SEED ${spec.seed}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.inkMuted,
+                        )
+                    }
                 }
             }
         }
