@@ -62,10 +62,10 @@ class StillLiveWallpaperService : WallpaperService() {
         private var schedule = RefreshSchedule.OFF
 
         @Volatile
-        private var filteredTiltX = 0f
+        private var targetTiltX = 0f
 
         @Volatile
-        private var filteredTiltY = 0f
+        private var targetTiltY = 0f
 
         @Volatile
         private var baseTiltX = 0f
@@ -157,7 +157,6 @@ class StillLiveWallpaperService : WallpaperService() {
             super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep, xPixelOffset, yPixelOffset)
             if (!activeSpec.tiltParallax) return
             pageOffsetX = (xOffset - 0.5f) * 0.8f
-            renderer?.updateTilt(filteredTiltX + pageOffsetX, filteredTiltY)
         }
 
         override fun onSensorChanged(event: SensorEvent) {
@@ -170,15 +169,11 @@ class StillLiveWallpaperService : WallpaperService() {
                 baselineInitialized = true
             } else {
                 // Slowly re-center baseline to natural resting phone angle
-                baseTiltX += (gx - baseTiltX) * 0.015f
-                baseTiltY += (gy - baseTiltY) * 0.015f
+                baseTiltX += (gx - baseTiltX) * 0.012f
+                baseTiltY += (gy - baseTiltY) * 0.012f
             }
-            val relX = (-(gx - baseTiltX) * 2.2f).coerceIn(-1f, 1f)
-            val relY = ((gy - baseTiltY) * 2.2f).coerceIn(-1f, 1f)
-            val alpha = 0.16f
-            filteredTiltX += (relX - filteredTiltX) * alpha
-            filteredTiltY += (relY - filteredTiltY) * alpha
-            renderer?.updateTilt(filteredTiltX + pageOffsetX, filteredTiltY)
+            targetTiltX = (-(gx - baseTiltX) * 2.2f).coerceIn(-1f, 1f)
+            targetTiltY = ((gy - baseTiltY) * 2.2f).coerceIn(-1f, 1f)
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -253,27 +248,52 @@ class StillLiveWallpaperService : WallpaperService() {
                         return@Thread
                     }
 
+                    // Lock buffer swaps to display hardware vsync for silky 60/120 Hz parallax
+                    EGL14.eglSwapInterval(display, 1)
+
                     glRenderer.initGlResources()
                     glRenderer.setSize(surfaceWidth, surfaceHeight)
                     glRenderer.updateSpec(activeSpec, activeDayPhase)
                     val startNs = System.nanoTime()
-                    var drewPausedFrame = false
+                    var lastFrameNs = startNs
+                    var smoothTiltX = 0f
+                    var smoothTiltY = 0f
 
                     while (running.get() && visible.get()) {
+                        val frameStartNs = System.nanoTime()
+                        val dt = ((frameStartNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                        lastFrameNs = frameStartNs
+
                         val powerSave = powerManager.isPowerSaveMode
                         glRenderer.setSize(surfaceWidth, surfaceHeight)
                         glRenderer.updateSpec(activeSpec, activeDayPhase)
 
-                        val elapsed = if (powerSave) 1.6f else (System.nanoTime() - startNs) / 1_000_000_000f
+                        // Frame-rate-independent exponential smoothing inside the render loop eliminates sensor step jitter
+                        if (activeSpec.tiltParallax && !powerSave) {
+                            val blend = (1.0 - kotlin.math.exp((-dt * 11.0f).toDouble())).toFloat()
+                            val goalX = (targetTiltX + pageOffsetX).coerceIn(-1f, 1f)
+                            val goalY = targetTiltY.coerceIn(-1f, 1f)
+                            smoothTiltX += (goalX - smoothTiltX) * blend
+                            smoothTiltY += (goalY - smoothTiltY) * blend
+                            glRenderer.updateTilt(smoothTiltX, smoothTiltY)
+                        } else {
+                            smoothTiltX = 0f
+                            smoothTiltY = 0f
+                            glRenderer.updateTilt(0f, 0f)
+                        }
+
+                        val elapsed = if (powerSave) 1.6f else (frameStartNs - startNs) / 1_000_000_000f
                         glRenderer.renderFrame(elapsed)
                         EGL14.eglSwapBuffers(display, eglSurface)
 
                         if (powerSave) {
-                            drewPausedFrame = true
                             Thread.sleep(500L)
                         } else {
-                            if (drewPausedFrame) drewPausedFrame = false
-                            Thread.sleep(33L) // ~30 fps calm battery-friendly drift
+                            // Safety guard in case a driver ignores eglSwapInterval(1)
+                            val frameMs = (System.nanoTime() - frameStartNs) / 1_000_000L
+                            if (frameMs < 8L) {
+                                Thread.sleep(8L - frameMs)
+                            }
                         }
                     }
                 } catch (_: InterruptedException) {
