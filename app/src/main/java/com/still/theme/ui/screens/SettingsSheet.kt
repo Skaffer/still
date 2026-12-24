@@ -46,6 +46,7 @@ fun SettingsSheet(
 
     var owner by remember(settings.githubOwner) { mutableStateOf(settings.githubOwner) }
     var repo by remember(settings.githubRepo) { mutableStateOf(settings.githubRepo) }
+    var editingRepo by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -70,38 +71,28 @@ fun SettingsSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = owner,
-                    onValueChange = { owner = it },
-                    label = { Text("Owner") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = repo,
-                    onValueChange = { repo = it },
-                    label = { Text("Repo") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 MonochromeButton(
-                    text = "Save Repo",
-                    onClick = { viewModel.updateGithubTarget(owner, repo) },
+                    text = if (editingRepo) "Save Repo" else "Edit Repo",
+                    onClick = {
+                        if (editingRepo) {
+                            viewModel.updateGithubTarget(owner, repo)
+                            editingRepo = false
+                        } else {
+                            editingRepo = true
+                        }
+                    },
                     outlined = true,
                     modifier = Modifier.weight(1f),
                 )
                 MonochromeButton(
                     text = "Check Updates",
                     onClick = {
-                        viewModel.updateGithubTarget(owner, repo)
+                        if (editingRepo) {
+                            viewModel.updateGithubTarget(owner, repo)
+                            editingRepo = false
+                        }
                         viewModel.checkForUpdates(silent = false)
                     },
                     loading = isChecking,
@@ -109,14 +100,46 @@ fun SettingsSheet(
                 )
             }
 
+            if (editingRepo) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = owner,
+                        onValueChange = { owner = it },
+                        label = { Text("Owner") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = repo,
+                        onValueChange = { repo = it },
+                        label = { Text("Repo") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Text(
+                    text = "SOURCE: ${settings.githubOwner}/${settings.githubRepo}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.inkMuted,
+                )
+            }
+
             when (val st = updateState) {
                 is UpdateCheckResult.Available -> {
+                    val cleanNotes = st.info.releaseNotes
+                        .replace("**", "")
+                        .replace("## ", "")
+                        .trim()
                     Text(
                         "New release: ${st.info.versionTag}",
                         style = MaterialTheme.typography.titleMedium,
                         color = c.positive,
                     )
-                    Text(st.info.releaseNotes, style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
+                    Text(cleanNotes, style = MaterialTheme.typography.bodyMedium, color = c.inkMuted)
                     MonochromeButton(
                         text = "Download & Install ${st.info.versionTag}",
                         onClick = { viewModel.downloadAndInstallUpdate(st.info) },

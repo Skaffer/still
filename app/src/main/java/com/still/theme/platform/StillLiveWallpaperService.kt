@@ -67,6 +67,18 @@ class StillLiveWallpaperService : WallpaperService() {
         @Volatile
         private var filteredTiltY = 0f
 
+        @Volatile
+        private var baseTiltX = 0f
+
+        @Volatile
+        private var baseTiltY = 0f
+
+        @Volatile
+        private var baselineInitialized = false
+
+        @Volatile
+        private var pageOffsetX = 0f
+
         private var renderer: WallpaperGlRenderer? = null
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
@@ -134,25 +146,52 @@ class StillLiveWallpaperService : WallpaperService() {
             super.onDestroy()
         }
 
+        override fun onOffsetsChanged(
+            xOffset: Float,
+            yOffset: Float,
+            xOffsetStep: Float,
+            yOffsetStep: Float,
+            xPixelOffset: Int,
+            yPixelOffset: Int,
+        ) {
+            super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep, xPixelOffset, yPixelOffset)
+            if (!activeSpec.tiltParallax) return
+            pageOffsetX = (xOffset - 0.5f) * 0.8f
+            renderer?.updateTilt(filteredTiltX + pageOffsetX, filteredTiltY)
+        }
+
         override fun onSensorChanged(event: SensorEvent) {
             if (!activeSpec.tiltParallax) return
             val gx = (event.values[0] / 9.81f).coerceIn(-1f, 1f)
             val gy = (event.values[1] / 9.81f).coerceIn(-1f, 1f)
-            val alpha = 0.08f
-            filteredTiltX += (-gx - filteredTiltX) * alpha
-            filteredTiltY += (gy - filteredTiltY) * alpha
-            renderer?.updateTilt(filteredTiltX, filteredTiltY)
+            if (!baselineInitialized) {
+                baseTiltX = gx
+                baseTiltY = gy
+                baselineInitialized = true
+            } else {
+                // Slowly re-center baseline to natural resting phone angle
+                baseTiltX += (gx - baseTiltX) * 0.015f
+                baseTiltY += (gy - baseTiltY) * 0.015f
+            }
+            val relX = (-(gx - baseTiltX) * 2.2f).coerceIn(-1f, 1f)
+            val relY = ((gy - baseTiltY) * 2.2f).coerceIn(-1f, 1f)
+            val alpha = 0.16f
+            filteredTiltX += (relX - filteredTiltX) * alpha
+            filteredTiltY += (relY - filteredTiltY) * alpha
+            renderer?.updateTilt(filteredTiltX + pageOffsetX, filteredTiltY)
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
         private fun updateSensorRegistration() {
             if (visible.get() && activeSpec.tiltParallax && !powerManager.isPowerSaveMode) {
+                baselineInitialized = false
                 gravitySensor?.let {
-                    sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+                    sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
                 }
             } else {
                 unregisterSensors()
+                renderer?.updateTilt(0f, 0f)
             }
         }
 

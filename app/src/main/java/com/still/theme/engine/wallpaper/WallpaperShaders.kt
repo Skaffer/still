@@ -79,7 +79,7 @@ object WallpaperShaders {
             } else {
                 p.y /= aspect;
             }
-            return p + uTilt * 0.035;
+            return p + uTilt * 0.085;
         }
 
         /**
@@ -333,21 +333,28 @@ object WallpaperShaders {
                     + (fbm(vec2(p.x * (1.2 + norm * 0.8) + s + speed, fi * 2.7)) - 0.5) * amp * 0.9;
 
                 // Soft feathered edge (larger mist feather on far hills, crisper near foreground)
+                float ridgeShiftX = uTilt.x * mix(0.015, 0.085, norm);
+                float ridgeShiftY = uTilt.y * mix(0.01, 0.055, norm);
+                float pxS = p.x + ridgeShiftX;
+                float pyS = p.y + ridgeShiftY;
+                float ridgeHShift = baseH
+                    + sin(pxS * xFreq * 3.14159 + s + fi * 1.9 + speed * 4.0) * amp * 0.55
+                    + (fbm(vec2(pxS * (1.2 + norm * 0.8) + s + speed, fi * 2.7)) - 0.5) * amp * 0.9;
                 float edgeFeather = mix(mistSoft * 0.55, mistSoft * 0.22, norm);
-                float mask = smoothstep(ridgeH + edgeFeather, ridgeH - edgeFeather, p.y);
+                float mask = smoothstep(ridgeHShift + edgeFeather, ridgeHShift - edgeFeather, pyS);
 
                 // Atmospheric valley haze rising from below each ridge — keeps base grounded & rich
                 vec3 ridgeTone = mix(uPrimary, uSecondary, 0.25 + norm * 0.55);
                 ridgeTone = mix(ridgeTone, uAccent, norm * norm * 0.58);
 
                 // Blend gently into mist at the base of distant ridges, ground foreground fully
-                float depth = clamp((ridgeH - p.y) / max(baseH + 0.25, 0.2), 0.0, 1.0);
+                float depth = clamp((ridgeHShift - pyS) / max(baseH + 0.25, 0.2), 0.0, 1.0);
                 vec3 groundedColor = mix(mix(ridgeTone, uBg, (1.0 - norm) * 0.32), ridgeTone, smoothstep(0.0, 0.65, depth));
 
                 col = mix(col, groundedColor, mask * mix(0.58, 0.96, norm));
 
                 // Delicate horizontal mist veil floating softly between layers
-                float veil = exp(-pow((p.y - (ridgeH - 0.05)) / (mistSoft * 0.85), 2.0));
+                float veil = exp(-pow((pyS - (ridgeHShift - 0.05)) / (mistSoft * 0.85), 2.0));
                 col = mix(col, mix(uBg, uPrimary, 0.45), veil * (1.0 - norm * 0.72) * 0.24);
             }
 
@@ -419,6 +426,197 @@ object WallpaperShaders {
         }
     """.trimIndent()
 
+    /**
+     * Phoenix Plume — crisp pixel-thin streamlined feather curves sweeping upward from the bottom-left corner
+     * across to the right edge and rising up the side of the screen, with a live traveling accent glow.
+     */
+    private val PHOENIX_PLUME_BODY = """
+        void main() {
+            vec2 uv = vUv;
+            float aspect = uResolution.x / max(uResolution.y, 1.0);
+            float px = 1.0 / max(min(uResolution.x, uResolution.y), 1.0);
+
+            // Wide slider variation
+            float sweep = mix(0.42, 1.28, uScale);
+            float strandCount = mix(5.0, 26.0, uComplexity);
+            float glowAmt = mix(0.08, 1.0, uSoftness);
+            float s = uSeed * 0.17;
+            float t = uTime * 0.55;
+
+            // Gentle corner-origin parallax for authentic depth
+            vec2 p = (uv + uTilt * 0.075);
+            // Normalized height along screen (0 bottom .. 1 top)
+            float h = clamp(p.y, -0.25, 1.25);
+
+            vec3 col = uBg;
+
+            // Ambient warm feather base glow anchored in bottom-left corner
+            vec2 cornerDist = vec2(p.x * aspect, p.y) - vec2(-0.04, -0.04);
+            float baseWash = exp(-dot(cornerDist, cornerDist) / mix(0.18, 0.55, uScale));
+            col = mix(col, uPrimary, baseWash * (0.28 + glowAmt * 0.22));
+
+            // Flowing feather barb curves sweeping bottom-left -> right -> up along right side
+            float lineThick = mix(0.9, 2.2, uSoftness) * px;
+
+            for (int i = 0; i < 26; i++) {
+                float fi = float(i);
+                if (fi >= strandCount) break;
+                float norm = fi / max(strandCount - 1.0, 1.0); // 0 inner spine .. 1 outer tip
+
+                // S-curve sweep: rises from bottom-left (x≈-0.08), sweeps gracefully right & climbs upward
+                float reach = mix(0.18, 1.06, norm) * sweep;
+                float curvePower = mix(0.42, 1.15, norm);
+                float baseCurveX = -0.08 + pow(clamp(h + 0.06, 0.001, 1.35), curvePower) * reach;
+
+                // Subtle organic feather flutter near upper tips
+                float flutter = sin(h * 4.4 - t * 0.55 + fi * 0.28 + s) * (0.012 + norm * 0.024) * smoothstep(0.0, 0.7, h);
+                float xCurve = baseCurveX + flutter;
+
+                // Slight depth parallax spread per strand layer (outer strands float slightly closer!)
+                xCurve += uTilt.x * (norm - 0.35) * 0.06;
+
+                // Distance in aspect-corrected space for uniform razor-sharp pixel width
+                float dx = abs((p.x - xCurve) * aspect);
+                // Keep strands graceful and tapering toward the top
+                float tipFade = smoothstep(-0.05, 0.14, h) * (1.0 - smoothstep(mix(0.62, 1.02, 1.0 - norm * 0.32), 1.08, h));
+
+                // Primary razor-thin pixel line
+                float core = (1.0 - smoothstep(lineThick * 0.45 - px, lineThick * 0.45 + px, dx)) * tipFade;
+
+                // Traveling live accent glow rising smoothly along each curved strand
+                float travelPhase = fract(h * 0.78 - t * (0.28 + norm * 0.14) + fi * 0.13 + s);
+                float emberPulse = exp(-pow((travelPhase - 0.5) / 0.18, 2.0));
+
+                // Delicate soft halo glow around the line, amplified by traveling pulse
+                float haloWidth = mix(0.008, 0.036, uSoftness);
+                float halo = exp(-dx / haloWidth) * tipFade * glowAmt * (0.08 + emberPulse * 0.34);
+
+                vec3 strandColor = mix(uSecondary, uAccent, clamp(0.22 + norm * 0.4 + emberPulse * 0.75, 0.0, 1.0));
+                col = mix(col, mix(uPrimary, uAccent, 0.75), halo * 0.65);
+                col = mix(col, strandColor, core * (0.48 + emberPulse * 0.52));
+            }
+
+            // Soft sweeping accent rim highlight near bottom-left plume origin
+            float emberDot = exp(-dot(cornerDist, cornerDist) / 0.04) * (0.14 + 0.1 * sin(t * 1.4));
+            col = mix(col, uAccent, emberDot * glowAmt);
+
+            col = applyGrain(col, 0.014);
+            fragColor = vec4(col, 1.0);
+        }
+    """.trimIndent()
+
+    /**
+     * Circuit Trace — ultra-minimalist orthogonal + 45° chamfered pixel-crisp traces
+     * with tiny glowing dots gliding smoothly along the lines and clean via nodes.
+     */
+    private val CIRCUIT_TRACE_BODY = """
+        float sdSegment(vec2 p, vec2 a, vec2 b) {
+            vec2 pa = p - a;
+            vec2 ba = b - a;
+            float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+            return length(pa - ba * h);
+        }
+
+        void main() {
+            vec2 p = aspectUv();
+            float px = pxSize();
+            float aspect = uResolution.x / max(uResolution.y, 1.0);
+            float halfH = (aspect >= 1.0) ? 0.5 : (0.5 / aspect);
+            float halfW = (aspect >= 1.0) ? (0.5 * aspect) : 0.5;
+
+            // Wide slider variation
+            float gridScale = mix(0.22, 0.075, uScale);
+            float traceCount = mix(3.0, 12.0, uComplexity);
+            float lineW = mix(0.9, 2.8, uSoftness) * px;
+            float s = uSeed * 0.31;
+            float t = uTime * 0.65;
+
+            vec3 col = uBg;
+
+            // Whisper-faint architectural dot-grid backdrop for tactile precision
+            vec2 grid = abs(fract((p / gridScale) + 0.5) - 0.5) * gridScale;
+            float crossDot = 1.0 - smoothstep(px * 0.8, px * 1.6, length(grid));
+            col = mix(col, uPrimary, crossDot * 0.28);
+
+            for (int i = 0; i < 12; i++) {
+                float fi = float(i);
+                if (fi >= traceCount) break;
+                float norm = fi / max(traceCount - 1.0, 1.0);
+                float r1 = hash21(vec2(fi + 1.3, s));
+                float r2 = hash21(vec2(fi + 4.7, s * 1.7));
+                float r3 = hash21(vec2(fi + 9.1, s * 2.3));
+
+                // Subtle per-layer parallax depth
+                vec2 tp = p + uTilt * (norm - 0.4) * 0.045;
+
+                // Clean orthogonal + 45° chamfered 3-segment PCB trace
+                float laneX = mix(-halfW * 0.82, halfW * 0.82, (fi + 0.5) / traceCount);
+                laneX += (r1 - 0.5) * gridScale * 0.6;
+                float jogDir = (r2 > 0.5) ? 1.0 : -1.0;
+                float jogSize = mix(0.08, 0.28, r3);
+                float startY = -halfH * (0.45 + r1 * 0.58);
+                float jogY = mix(-halfH * 0.38, halfH * 0.35, r2);
+                float endY = halfH * (0.35 + r3 * 0.62);
+
+                vec2 a = vec2(laneX, startY);
+                vec2 b = vec2(laneX, jogY);
+                vec2 c = vec2(laneX + jogDir * jogSize, jogY + jogSize);
+                vec2 d = vec2(c.x, endY);
+
+                float d1 = sdSegment(tp, a, b);
+                float d2 = sdSegment(tp, b, c);
+                float d3 = sdSegment(tp, c, d);
+                float traceDist = min(d1, min(d2, d3));
+
+                // Crisp pixel-width trace line
+                float lineMask = 1.0 - smoothstep(lineW * 0.5 - px, lineW * 0.5 + px, traceDist);
+                vec3 traceCol = mix(uPrimary, uSecondary, 0.45 + 0.35 * norm);
+                col = mix(col, traceCol, lineMask * 0.72);
+
+                // Clean terminal via-nodes (tiny crisp hollow circles at endpoints)
+                float nodeOuter = max(lineW * 3.2, 0.009);
+                float ringA = 1.0 - smoothstep(lineW * 0.6 - px, lineW * 0.6 + px, abs(length(tp - a) - nodeOuter));
+                float ringD = 1.0 - smoothstep(lineW * 0.6 - px, lineW * 0.6 + px, abs(length(tp - d) - nodeOuter));
+                col = mix(col, uSecondary, max(ringA, ringD) * 0.78);
+
+                // Compute arc-length parameter for smooth constant-speed traveling dot along a->b->c->d
+                float len1 = length(b - a);
+                float len2 = length(c - b);
+                float len3 = length(d - c);
+                float totalLen = max(len1 + len2 + len3, 0.001);
+
+                float dir = (r3 > 0.4) ? 1.0 : -1.0;
+                float speed = mix(0.20, 0.46, r1);
+                float headFrac = fract((dir > 0.0 ? t : -t) * speed + r2 * 3.7);
+                float headDist = headFrac * totalLen;
+
+                vec2 dotPos;
+                if (headDist <= len1) {
+                    dotPos = mix(a, b, headDist / max(len1, 1e-5));
+                } else if (headDist <= len1 + len2) {
+                    dotPos = mix(b, c, (headDist - len1) / max(len2, 1e-5));
+                } else {
+                    dotPos = mix(c, d, (headDist - len1 - len2) / max(len3, 1e-5));
+                }
+
+                // Crisp moving data dot + soft tiny glow halo
+                float toDot = length(tp - dotPos);
+                float dotRadius = max(lineW * 2.1, 0.0065);
+                float dotCore = 1.0 - smoothstep(dotRadius - px, dotRadius + px, toDot);
+                float dotGlow = exp(-toDot / (dotRadius * 3.8)) * mix(0.18, 0.55, uSoftness);
+
+                // Subtle trailing pulse highlight along the trace near the dot
+                float trail = exp(-toDot / 0.14) * lineMask * 0.65;
+
+                col = mix(col, uAccent, clamp(dotGlow + trail, 0.0, 1.0));
+                col = mix(col, uAccent, dotCore);
+            }
+
+            col = applyGrain(col, 0.013);
+            fragColor = vec4(col, 1.0);
+        }
+    """.trimIndent()
+
     fun fragmentShaderFor(style: WallpaperStyle): String {
         val body = when (style) {
             WallpaperStyle.MESH_AURORA -> MESH_AURORA_BODY
@@ -429,6 +627,8 @@ object WallpaperShaders {
             WallpaperStyle.HORIZON_MIST -> HORIZON_MIST_BODY
             WallpaperStyle.FROSTED_ORBS -> FROSTED_ORBS_BODY
             WallpaperStyle.DOT_MATRIX -> DOT_MATRIX_BODY
+            WallpaperStyle.PHOENIX_PLUME -> PHOENIX_PLUME_BODY
+            WallpaperStyle.CIRCUIT_TRACE -> CIRCUIT_TRACE_BODY
         }
         return "$COMMON_HEADER\n$body"
     }

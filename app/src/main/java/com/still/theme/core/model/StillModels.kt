@@ -78,6 +78,22 @@ enum class WallpaperStyle(
         motionLabel = "Motion",
         shaderId = 7,
     ),
+    PHOENIX_PLUME(
+        displayName = "Phoenix Plume",
+        scaleLabel = "Sweep",
+        complexityLabel = "Strands",
+        softnessLabel = "Glow",
+        motionLabel = "Flow",
+        shaderId = 8,
+    ),
+    CIRCUIT_TRACE(
+        displayName = "Circuit Trace",
+        scaleLabel = "Grid",
+        complexityLabel = "Density",
+        softnessLabel = "Weight",
+        motionLabel = "Pulse",
+        shaderId = 9,
+    ),
 }
 
 @Serializable

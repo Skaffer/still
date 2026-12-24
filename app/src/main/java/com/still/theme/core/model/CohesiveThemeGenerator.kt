@@ -21,7 +21,7 @@ object CohesiveThemeGenerator {
         MoodTemplate(
             name = "Quiet Slate",
             paletteIds = listOf(1, 11, 2),
-            styles = listOf(WallpaperStyle.FINE_LINES, WallpaperStyle.DOT_MATRIX, WallpaperStyle.HORIZON_MIST),
+            styles = listOf(WallpaperStyle.CIRCUIT_TRACE, WallpaperStyle.FINE_LINES, WallpaperStyle.DOT_MATRIX),
             timbre = SoundTimbre.DIGITAL_PING,
             scale = MusicalScale.SUSPENDED,
             hapticStyle = HapticStyle.CRISP_TICKS,
@@ -54,7 +54,7 @@ object CohesiveThemeGenerator {
         MoodTemplate(
             name = "Warm Sand",
             paletteIds = listOf(10, 12, 8),
-            styles = listOf(WallpaperStyle.HORIZON_MIST, WallpaperStyle.SINGLE_ARC, WallpaperStyle.FINE_LINES),
+            styles = listOf(WallpaperStyle.PHOENIX_PLUME, WallpaperStyle.HORIZON_MIST, WallpaperStyle.SINGLE_ARC),
             timbre = SoundTimbre.SOFT_DROP,
             scale = MusicalScale.LYDIAN_BRIGHT,
             hapticStyle = HapticStyle.HEARTBEAT,
@@ -87,7 +87,7 @@ object CohesiveThemeGenerator {
         MoodTemplate(
             name = "Charcoal Dusk",
             paletteIds = listOf(6, 1, 9),
-            styles = listOf(WallpaperStyle.SINGLE_ARC, WallpaperStyle.DOT_MATRIX, WallpaperStyle.HORIZON_MIST),
+            styles = listOf(WallpaperStyle.PHOENIX_PLUME, WallpaperStyle.CIRCUIT_TRACE, WallpaperStyle.SINGLE_ARC),
             timbre = SoundTimbre.TACTILE_CLICK,
             scale = MusicalScale.CALM_MINOR,
             hapticStyle = HapticStyle.CRISP_TICKS,
