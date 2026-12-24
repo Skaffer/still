@@ -235,12 +235,11 @@ data class WallpaperSpec(
 
 @Serializable
 enum class SoundTimbre(val displayName: String) {
-    SOFT_BEEP("Soft Beep"),
-    DIGITAL_PING("Digital Ping"),
-    MICRO_PULSE("Micro Pulse"),
-    CLEAN_BLIP("Clean Blip"),
-    SOFT_DROP("Soft Drop"),
-    TACTILE_CLICK("Tactile Click"),
+    PURE_SINE("Pure Sine"),
+    SOFT_BELL("Soft Bell"),
+    UI_BLIP("UI Blip"),
+    PULSE("Pulse"),
+    CLICK("Click"),
 }
 
 @Serializable
@@ -250,24 +249,231 @@ enum class SoundMode(val displayName: String) {
     ALARM("Gentle Alarm"),
 }
 
-@Serializable
-enum class MusicalScale(val displayName: String, val semitones: IntArray) {
-    MAJOR_PENTATONIC("Pentatonic", intArrayOf(0, 2, 4, 7, 9, 12, 14, 16)),
-    CALM_MINOR("Calm Minor", intArrayOf(0, 2, 3, 7, 10, 12, 14, 15)),
-    LYDIAN_BRIGHT("Lydian", intArrayOf(0, 2, 4, 6, 7, 11, 12, 14)),
-    SUSPENDED("Suspended", intArrayOf(0, 2, 5, 7, 10, 12, 14, 17)),
+data class MotifNote(
+    val beatOffset: Float,       // offset in beats from phrase start
+    val semitone: Float,         // relative to base note (e.g. 0, 7, 12)
+    val durationBeats: Float,    // note decay duration in beats
+    val velocity: Float = 0.85f, // 0.2..1.0
+    val pan: Float = 0f,         // -0.4..0.4
+)
+
+data class SoundMotif(
+    val id: Int,
+    val name: String,
+    val mode: SoundMode,
+    val baseBeatSec: Float,      // default beat length at speed=0.5
+    val loopGapBeats: Float,     // silence after phrase before repeat
+    val notes: List<MotifNote>,
+)
+
+object CuratedMotifs {
+    val NOTIFICATION: List<SoundMotif> = listOf(
+        SoundMotif(
+            id = 0, name = "Single Dot", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.20f, loopGapBeats = 0.4f,
+            notes = listOf(MotifNote(0f, 0f, 0.9f, 0.92f)),
+        ),
+        SoundMotif(
+            id = 1, name = "Double Tap", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.10f, loopGapBeats = 0.6f,
+            notes = listOf(
+                MotifNote(0f, 0f, 0.85f, 0.84f, -0.08f),
+                MotifNote(1.0f, 0f, 1.0f, 0.94f, 0.08f),
+            ),
+        ),
+        SoundMotif(
+            id = 2, name = "Rising Fifth", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.11f, loopGapBeats = 0.6f,
+            notes = listOf(
+                MotifNote(0f, 0f, 0.95f, 0.82f, -0.10f),
+                MotifNote(1.0f, 7f, 1.35f, 0.92f, 0.10f),
+            ),
+        ),
+        SoundMotif(
+            id = 3, name = "Falling Third", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.115f, loopGapBeats = 0.6f,
+            notes = listOf(
+                MotifNote(0f, 4f, 0.95f, 0.88f, -0.10f),
+                MotifNote(1.0f, 0f, 1.45f, 0.84f, 0.10f),
+            ),
+        ),
+        SoundMotif(
+            id = 4, name = "Soft Triad", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.085f, loopGapBeats = 0.7f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.1f, 0.76f, -0.14f),
+                MotifNote(1.0f, 4f, 1.1f, 0.84f, 0f),
+                MotifNote(2.0f, 7f, 1.6f, 0.92f, 0.14f),
+            ),
+        ),
+        SoundMotif(
+            id = 5, name = "Call & Echo", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.12f, loopGapBeats = 0.5f,
+            notes = listOf(
+                MotifNote(0f, 7f, 0.95f, 0.92f, -0.12f),
+                MotifNote(1.25f, 7f, 1.15f, 0.46f, 0.18f),
+            ),
+        ),
+        SoundMotif(
+            id = 6, name = "Spark", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.075f, loopGapBeats = 0.6f,
+            notes = listOf(
+                MotifNote(0f, 0f, 0.7f, 0.78f, -0.06f),
+                MotifNote(0.95f, 12f, 1.25f, 0.90f, 0.08f),
+            ),
+        ),
+        SoundMotif(
+            id = 7, name = "Confirm", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.095f, loopGapBeats = 0.6f,
+            notes = listOf(
+                MotifNote(0f, 2f, 0.8f, 0.80f, -0.08f),
+                MotifNote(1.0f, 7f, 0.9f, 0.86f, 0.02f),
+                MotifNote(2.0f, 9f, 1.5f, 0.92f, 0.12f),
+            ),
+        ),
+    )
+
+    val RINGTONE: List<SoundMotif> = listOf(
+        SoundMotif(
+            id = 0, name = "Beacon", mode = SoundMode.RINGTONE,
+            baseBeatSec = 0.135f, loopGapBeats = 6.5f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.2f, 0.86f, -0.10f),
+                MotifNote(1.2f, 7f, 1.5f, 0.94f, 0.10f),
+                MotifNote(3.4f, 0f, 1.2f, 0.72f, -0.10f),
+                MotifNote(4.6f, 7f, 1.7f, 0.88f, 0.10f),
+            ),
+        ),
+        SoundMotif(
+            id = 1, name = "Two-Step", mode = SoundMode.RINGTONE,
+            baseBeatSec = 0.12f, loopGapBeats = 6.0f,
+            notes = listOf(
+                MotifNote(0f, 4f, 1.0f, 0.90f, -0.14f),
+                MotifNote(1.0f, 0f, 1.2f, 0.82f, 0.14f),
+                MotifNote(3.0f, 7f, 1.0f, 0.92f, -0.14f),
+                MotifNote(4.0f, 4f, 1.5f, 0.84f, 0.14f),
+            ),
+        ),
+        SoundMotif(
+            id = 2, name = "Cadence", mode = SoundMode.RINGTONE,
+            baseBeatSec = 0.13f, loopGapBeats = 5.5f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.0f, 0.88f, -0.16f),
+                MotifNote(1.0f, 4f, 1.0f, 0.80f, 0f),
+                MotifNote(2.0f, 7f, 1.3f, 0.92f, 0.16f),
+                MotifNote(4.0f, 4f, 1.0f, 0.74f, 0f),
+                MotifNote(5.0f, 2f, 1.8f, 0.86f, -0.10f),
+            ),
+        ),
+        SoundMotif(
+            id = 3, name = "Minimal Pulse", mode = SoundMode.RINGTONE,
+            baseBeatSec = 0.15f, loopGapBeats = 5.0f,
+            notes = listOf(
+                MotifNote(0f, 0f, 0.9f, 0.92f, -0.06f),
+                MotifNote(1.0f, 0f, 0.9f, 0.70f, 0.06f),
+                MotifNote(2.0f, 7f, 1.4f, 0.94f, 0f),
+            ),
+        ),
+        SoundMotif(
+            id = 4, name = "Horizon Call", mode = SoundMode.RINGTONE,
+            baseBeatSec = 0.14f, loopGapBeats = 6.0f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.1f, 0.86f, -0.12f),
+                MotifNote(1.0f, 7f, 1.1f, 0.88f, 0.04f),
+                MotifNote(2.0f, 9f, 1.6f, 0.94f, 0.14f),
+                MotifNote(4.5f, 7f, 1.6f, 0.78f, -0.08f),
+            ),
+        ),
+        SoundMotif(
+            id = 5, name = "Sonar", mode = SoundMode.RINGTONE,
+            baseBeatSec = 0.22f, loopGapBeats = 5.0f,
+            notes = listOf(
+                MotifNote(0f, 5f, 1.4f, 0.94f, 0f),
+                MotifNote(1.8f, 5f, 1.2f, 0.50f, 0.16f),
+                MotifNote(3.4f, 5f, 1.0f, 0.28f, -0.16f),
+            ),
+        ),
+        SoundMotif(
+            id = 6, name = "Open Fifths", mode = SoundMode.RINGTONE,
+            baseBeatSec = 0.145f, loopGapBeats = 5.5f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.3f, 0.88f, -0.14f),
+                MotifNote(1.2f, 7f, 1.3f, 0.86f, 0.14f),
+                MotifNote(2.4f, 12f, 1.8f, 0.94f, 0f),
+            ),
+        ),
+        SoundMotif(
+            id = 7, name = "Steady Tick", mode = SoundMode.RINGTONE,
+            baseBeatSec = 0.115f, loopGapBeats = 4.5f,
+            notes = listOf(
+                MotifNote(0f, 0f, 0.8f, 0.90f, -0.10f),
+                MotifNote(1.0f, 5f, 0.8f, 0.72f, 0.10f),
+                MotifNote(2.0f, 0f, 0.8f, 0.86f, -0.10f),
+                MotifNote(3.0f, 7f, 1.1f, 0.94f, 0.10f),
+            ),
+        ),
+    )
+
+    val ALARM: List<SoundMotif> = listOf(
+        SoundMotif(
+            id = 0, name = "First Light", mode = SoundMode.ALARM,
+            baseBeatSec = 0.22f, loopGapBeats = 7.5f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.5f, 0.84f, -0.12f),
+                MotifNote(1.4f, 4f, 1.5f, 0.88f, 0f),
+                MotifNote(2.8f, 7f, 2.0f, 0.94f, 0.12f),
+            ),
+        ),
+        SoundMotif(
+            id = 1, name = "Slow Pulse", mode = SoundMode.ALARM,
+            baseBeatSec = 0.26f, loopGapBeats = 6.5f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.4f, 0.86f, -0.06f),
+                MotifNote(1.3f, 7f, 1.8f, 0.92f, 0.06f),
+            ),
+        ),
+        SoundMotif(
+            id = 2, name = "Dawn Fifth", mode = SoundMode.ALARM,
+            baseBeatSec = 0.24f, loopGapBeats = 7.0f,
+            notes = listOf(
+                MotifNote(0f, 2f, 1.5f, 0.82f, -0.14f),
+                MotifNote(1.4f, 7f, 1.5f, 0.88f, 0.02f),
+                MotifNote(2.8f, 9f, 2.0f, 0.94f, 0.14f),
+            ),
+        ),
+        SoundMotif(
+            id = 3, name = "Calm Rise", mode = SoundMode.ALARM,
+            baseBeatSec = 0.20f, loopGapBeats = 7.0f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.3f, 0.80f, -0.16f),
+                MotifNote(1.2f, 4f, 1.3f, 0.84f, -0.04f),
+                MotifNote(2.4f, 7f, 1.4f, 0.88f, 0.06f),
+                MotifNote(3.6f, 12f, 2.2f, 0.94f, 0.16f),
+            ),
+        ),
+    )
+
+    fun forMode(mode: SoundMode): List<SoundMotif> = when (mode) {
+        SoundMode.NOTIFICATION -> NOTIFICATION
+        SoundMode.RINGTONE -> RINGTONE
+        SoundMode.ALARM -> ALARM
+    }
+
+    fun resolve(mode: SoundMode, id: Int): SoundMotif {
+        val list = forMode(mode)
+        return list.firstOrNull { it.id == id } ?: list.first()
+    }
 }
 
 @Serializable
 data class SoundSpec(
     val mode: SoundMode = SoundMode.NOTIFICATION,
-    val timbre: SoundTimbre = SoundTimbre.SOFT_BEEP,
-    val scale: MusicalScale = MusicalScale.MAJOR_PENTATONIC,
-    val warmth: Float = 0.55f,         // 0f..1f (tone / filter brightness)
-    val pitch: Float = 0.5f,           // 0f..1f (base note register)
-    val speedDecay: Float = 0.5f,      // 0f..1f (tempo / decay length)
-    val complexity: Float = 0.4f,      // 0f..1f (note count / density)
-    val seed: Int = 2048,
+    val timbre: SoundTimbre = SoundTimbre.PURE_SINE,
+    val motifId: Int = 2,              // index into CuratedMotifs.forMode(mode)
+    val warmth: Float = 0.50f,         // 0f..1f (0=glassy crisp, 1=warm soft)
+    val pitch: Float = 0.45f,          // 0f..1f (safe studio range C4..G5)
+    val speedDecay: Float = 0.50f,     // 0f..1f (0=relaxed, 1=crisp snappy)
+    val space: Float = 0.16f,          // 0f..1f (mostly dry subtle stereo micro-space)
 )
 
 @Serializable

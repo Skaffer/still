@@ -367,7 +367,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         SoundMode.ALARM -> _activePack.value.alarm
     }
 
-    fun updateActiveSound(transform: (SoundSpec) -> SoundSpec) {
+    fun updateActiveSound(autoPreview: Boolean = false, transform: (SoundSpec) -> SoundSpec) {
         val mode = _activeSoundMode.value
         _activePack.update { pack ->
             when (mode) {
@@ -376,19 +376,29 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
                 SoundMode.ALARM -> pack.copy(alarm = transform(pack.alarm))
             }
         }
-        resynthesizeActiveSound()
+        resynthesizeActiveSound(autoPlay = autoPreview)
     }
 
-    fun randomizeSoundSeed() {
-        updateActiveSound { it.copy(seed = Random.nextInt(10, 99999)) }
+    fun previewActiveSound() {
+        viewModelScope.launch {
+            val audio = withContext(Dispatchers.Default) {
+                AcousticSynthEngine.generate(activeSoundSpec()).also { _generatedAudio.value = it }
+            }
+            soundPlayer.play(audio, loop = false)
+        }
     }
 
-    private fun resynthesizeActiveSound() {
+    private fun resynthesizeActiveSound(autoPlay: Boolean = false) {
         val spec = activeSoundSpec()
         synthJob?.cancel()
         synthJob = viewModelScope.launch(Dispatchers.Default) {
             val audio = AcousticSynthEngine.generate(spec)
             _generatedAudio.value = audio
+            if (autoPlay) {
+                withContext(Dispatchers.Main) {
+                    soundPlayer.play(audio, loop = false)
+                }
+            }
         }
     }
 

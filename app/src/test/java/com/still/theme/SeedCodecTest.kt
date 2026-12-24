@@ -5,7 +5,6 @@ import com.still.theme.core.model.CohesiveThemeGenerator
 import com.still.theme.core.model.HapticEvent
 import com.still.theme.core.model.HapticSpec
 import com.still.theme.core.model.HapticStyle
-import com.still.theme.core.model.MusicalScale
 import com.still.theme.core.model.SoundMode
 import com.still.theme.core.model.SoundSpec
 import com.still.theme.core.model.SoundTimbre
@@ -23,7 +22,6 @@ class SeedCodecTest {
     fun roundTripAllWallpaperStylesAndTimbres() {
         for ((idx, style) in WallpaperStyle.entries.withIndex()) {
             val timbre = SoundTimbre.entries[idx % SoundTimbre.entries.size]
-            val scale = MusicalScale.entries[idx % MusicalScale.entries.size]
             val hStyle = HapticStyle.entries[idx % HapticStyle.entries.size]
 
             val pack = ThemePack(
@@ -41,9 +39,9 @@ class SeedCodecTest {
                     seed = 1000 + idx * 97,
                     tiltParallax = idx % 2 == 0,
                 ),
-                ringtone = SoundSpec(SoundMode.RINGTONE, timbre, scale, 0.6f, 0.4f, 0.5f, 0.7f, 444 + idx),
-                notification = SoundSpec(SoundMode.NOTIFICATION, timbre, scale, 0.3f, 0.8f, 0.4f, 0.2f, 555 + idx),
-                alarm = SoundSpec(SoundMode.ALARM, timbre, scale, 0.7f, 0.35f, 0.3f, 0.5f, 666 + idx),
+                ringtone = SoundSpec(SoundMode.RINGTONE, timbre, idx % 8, 0.6f, 0.4f, 0.5f, 0.2f),
+                notification = SoundSpec(SoundMode.NOTIFICATION, timbre, idx % 8, 0.3f, 0.6f, 0.4f, 0.1f),
+                alarm = SoundSpec(SoundMode.ALARM, timbre, idx % 4, 0.7f, 0.35f, 0.3f, 0.25f),
                 haptic = HapticSpec(
                     style = hStyle,
                     cadence = 0.55f,
@@ -70,10 +68,9 @@ class SeedCodecTest {
             assertTrue(abs(pack.wallpaper.accentShift - decoded.wallpaper.accentShift) < 0.02f)
             assertTrue(abs(pack.wallpaper.scale - decoded.wallpaper.scale) < 0.01f)
             assertEquals(pack.ringtone.timbre, decoded.ringtone.timbre)
-            assertEquals(pack.ringtone.scale, decoded.ringtone.scale)
-            assertEquals(pack.ringtone.seed, decoded.ringtone.seed)
-            assertEquals(pack.notification.seed, decoded.notification.seed)
-            assertEquals(pack.alarm.seed, decoded.alarm.seed)
+            assertEquals(pack.ringtone.motifId, decoded.ringtone.motifId)
+            assertEquals(pack.notification.motifId, decoded.notification.motifId)
+            assertEquals(pack.alarm.motifId, decoded.alarm.motifId)
             assertEquals(pack.haptic.style, decoded.haptic.style)
             assertEquals(pack.haptic.customEvents.size, decoded.haptic.customEvents.size)
             assertEquals(pack.seed, decoded.seed)

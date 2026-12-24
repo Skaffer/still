@@ -1,9 +1,9 @@
 package com.still.theme.core.codec
 
+import com.still.theme.core.model.CuratedMotifs
 import com.still.theme.core.model.HapticEvent
 import com.still.theme.core.model.HapticSpec
 import com.still.theme.core.model.HapticStyle
-import com.still.theme.core.model.MusicalScale
 import com.still.theme.core.model.SoundMode
 import com.still.theme.core.model.SoundSpec
 import com.still.theme.core.model.SoundTimbre
@@ -151,26 +151,31 @@ object SeedCodec {
 
     private fun writeSound(out: ByteArrayOutputStream, spec: SoundSpec) {
         writeByte(out, spec.timbre.ordinal)
-        writeByte(out, spec.scale.ordinal)
+        writeByte(out, spec.motifId)
         writeByte(out, floatToUByte(spec.warmth))
         writeByte(out, floatToUByte(spec.pitch))
         writeByte(out, floatToUByte(spec.speedDecay))
-        writeByte(out, floatToUByte(spec.complexity))
-        writeInt(out, spec.seed)
+        writeByte(out, floatToUByte(spec.space))
+        writeInt(out, 0) // reserved for future params (preserves wire size)
     }
 
     private fun readSound(buf: ByteBuffer, mode: SoundMode): SoundSpec {
         val timbre = SoundTimbre.entries[uByte(buf.get()).coerceIn(0, SoundTimbre.entries.lastIndex)]
-        val scale = MusicalScale.entries[uByte(buf.get()).coerceIn(0, MusicalScale.entries.lastIndex)]
+        val maxMotif = CuratedMotifs.forMode(mode).lastIndex
+        val motifId = uByte(buf.get()).coerceIn(0, maxMotif)
+        val warmth = uByteToFloat(buf.get())
+        val pitch = uByteToFloat(buf.get())
+        val speedDecay = uByteToFloat(buf.get())
+        val space = uByteToFloat(buf.get())
+        buf.int // skip reserved int
         return SoundSpec(
             mode = mode,
             timbre = timbre,
-            scale = scale,
-            warmth = uByteToFloat(buf.get()),
-            pitch = uByteToFloat(buf.get()),
-            speedDecay = uByteToFloat(buf.get()),
-            complexity = uByteToFloat(buf.get()),
-            seed = buf.int,
+            motifId = motifId,
+            warmth = warmth,
+            pitch = pitch,
+            speedDecay = speedDecay,
+            space = space,
         )
     }
 

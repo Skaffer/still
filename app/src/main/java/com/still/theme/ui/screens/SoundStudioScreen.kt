@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Icon
@@ -31,8 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.still.theme.core.model.CuratedMotifs
 import com.still.theme.core.model.GeneratedAudio
-import com.still.theme.core.model.MusicalScale
 import com.still.theme.core.model.SoundMode
 import com.still.theme.core.model.SoundSpec
 import com.still.theme.core.model.SoundTimbre
@@ -56,12 +54,14 @@ fun SoundStudioScreen(
     val c = StillThemeDefaults.colors
     val isPlaying by viewModel.soundPlayer.isPlaying.collectAsState()
     val progress by viewModel.soundPlayer.progress.collectAsState()
+    val motifOptions = CuratedMotifs.forMode(activeMode)
+    val activeMotif = CuratedMotifs.resolve(activeMode, spec.motifId)
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
             Spacer(modifier = Modifier.height(4.dp))
@@ -82,44 +82,28 @@ fun SoundStudioScreen(
                     .background(c.surface)
                     .border(1.dp, c.hairline, RoundedCornerShape(20.dp))
                     .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text(spec.timbre.displayName, style = MaterialTheme.typography.titleMedium, color = c.ink)
-                        val durText = generatedAudio?.let { "%.1fs".format(it.durationMs / 1000f) } ?: "—"
-                        Text(
-                            "${activeMode.displayName.uppercase()} · $durText · SEED ${spec.seed}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.inkSubtle,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(c.surfaceElevated)
-                            .clickable { viewModel.randomizeSoundSeed() }
-                            .padding(10.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Casino,
-                            contentDescription = "Randomize Seed",
-                            tint = c.ink,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                Column {
+                    Text(
+                        text = "${spec.timbre.displayName} · ${activeMotif.name}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = c.ink,
+                    )
+                    val durText = generatedAudio?.let { "%.2fs".format(it.durationMs / 1000f) } ?: "—"
+                    Text(
+                        text = "${activeMode.displayName.uppercase()} · $durText",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.inkSubtle,
+                    )
                 }
 
                 WaveformVisualizer(
-                    samples = generatedAudio?.waveformPreview ?: List(48) { 0.15f },
+                    samples = generatedAudio?.waveformPreview ?: List(48) { 0.12f },
                     progress = progress,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(78.dp),
+                        .height(72.dp),
                 )
 
                 Row(
@@ -152,58 +136,58 @@ fun SoundStudioScreen(
             }
         }
 
-        // Unified Digital Tone Palette (shared across Notifications, Ringtones & Alarms)
+        // Unified 5 Crisp Digital Tones (auto-preview on tap)
         item {
-            Text(
-                text = "DIGITAL TONE",
-                style = MaterialTheme.typography.labelSmall,
-                color = c.inkSubtle,
-            )
+            Text("TONE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Spacer(modifier = Modifier.height(8.dp))
             MinimalPillSelector(
                 items = SoundTimbre.entries,
                 selected = spec.timbre,
                 label = { it.displayName },
-                onSelect = { t -> viewModel.updateActiveSound { it.copy(timbre = t) } },
+                onSelect = { t -> viewModel.updateActiveSound(autoPreview = true) { it.copy(timbre = t) } },
             )
         }
 
-        // Scale Selector
+        // Hand-Crafted Minimalist Motifs (auto-preview on tap)
         item {
-            Text("MUSICAL SCALE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Text("MOTIF", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Spacer(modifier = Modifier.height(8.dp))
             MinimalPillSelector(
-                items = MusicalScale.entries,
-                selected = spec.scale,
-                label = { it.displayName },
-                onSelect = { s -> viewModel.updateActiveSound { it.copy(scale = s) } },
+                items = motifOptions,
+                selected = activeMotif,
+                label = { it.name },
+                onSelect = { m -> viewModel.updateActiveSound(autoPreview = true) { it.copy(motifId = m.id) } },
             )
         }
 
-        // 4 Simple Acoustic Sliders
+        // 3 Clean Core Sliders + Gentle Space (auto-preview on release)
         item {
             HairlineDivider()
-            Spacer(modifier = Modifier.height(14.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                TactileSlider(
-                    label = "Tone / Warmth",
-                    value = spec.warmth,
-                    onValueChange = { v -> viewModel.updateActiveSound { it.copy(warmth = v) } },
-                )
+            Spacer(modifier = Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TactileSlider(
                     label = "Pitch",
                     value = spec.pitch,
                     onValueChange = { v -> viewModel.updateActiveSound { it.copy(pitch = v) } },
+                    onValueChangeFinished = { viewModel.previewActiveSound() },
                 )
                 TactileSlider(
-                    label = "Speed / Decay",
+                    label = "Tone / Warmth",
+                    value = spec.warmth,
+                    onValueChange = { v -> viewModel.updateActiveSound { it.copy(warmth = v) } },
+                    onValueChangeFinished = { viewModel.previewActiveSound() },
+                )
+                TactileSlider(
+                    label = "Speed",
                     value = spec.speedDecay,
                     onValueChange = { v -> viewModel.updateActiveSound { it.copy(speedDecay = v) } },
+                    onValueChangeFinished = { viewModel.previewActiveSound() },
                 )
                 TactileSlider(
-                    label = "Complexity",
-                    value = spec.complexity,
-                    onValueChange = { v -> viewModel.updateActiveSound { it.copy(complexity = v) } },
+                    label = "Space",
+                    value = spec.space,
+                    onValueChange = { v -> viewModel.updateActiveSound { it.copy(space = v) } },
+                    onValueChangeFinished = { viewModel.previewActiveSound() },
                 )
             }
         }
@@ -211,7 +195,7 @@ fun SoundStudioScreen(
         // Audio-coupled haptic embedding toggle
         item {
             HairlineDivider()
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -232,6 +216,6 @@ fun SoundStudioScreen(
             }
         }
 
-        item { Spacer(modifier = Modifier.height(28.dp)) }
+        item { Spacer(modifier = Modifier.height(24.dp)) }
     }
 }
