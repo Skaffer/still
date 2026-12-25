@@ -330,7 +330,7 @@ fun WatchStudioScreen(
             Text("WATCH APP INSTALLER", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "Need to install Still Minimal on your watch while away from a PC? Grab the latest signed Wear OS APK and share it directly to Wear Installer 2 or Bugjaeger.",
+                "Downloads the latest signed Wear OS APK straight to Documents/Still so you can select it in Wear Installer 2 or Bugjaeger.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
@@ -356,7 +356,8 @@ fun WatchStudioScreen(
                 is DownloadState.ReadyToInstall -> {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        if (st.verifiedChecksum) "Verified — choose Wear Installer 2 or Bugjaeger." else "Ready to send to Wear Installer 2.",
+                        if (st.verifiedChecksum) "Saved & SHA-256 verified in Documents/Still/${st.apkFile.name}"
+                        else "Saved to Documents/Still/${st.apkFile.name}",
                         style = MaterialTheme.typography.labelSmall,
                         color = c.positive,
                     )

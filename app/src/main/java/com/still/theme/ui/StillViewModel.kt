@@ -581,29 +581,23 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             updateManager.downloadWearApkToShareCache(info).collect { state ->
-                _watchDownloadState.value = state
                 if (state is DownloadState.ReadyToInstall) {
-                    runCatching {
-                        val uri = FileProvider.getUriForFile(
-                            context,
-                            "${context.packageName}.fileprovider",
-                            state.apkFile,
-                        )
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "application/vnd.android.package-archive"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        val chooser = Intent.createChooser(shareIntent, "Send Watch APK to Wear Installer 2 / Bugjaeger").apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        context.startActivity(chooser)
-                        _messages.tryEmit("Downloaded ${info.apkName} — open with Wear Installer 2")
-                    }.onFailure { err ->
-                        _messages.tryEmit("Share error: ${err.message}")
+                    val saved = withContext(Dispatchers.IO) {
+                        updateManager.saveFileToDocuments(state.apkFile, info.apkName)
                     }
-                } else if (state is DownloadState.Error) {
-                    _messages.tryEmit(state.message)
+                    saved.onSuccess { path ->
+                        _watchDownloadState.value = state
+                        _messages.tryEmit("Saved to $path")
+                    }.onFailure { err ->
+                        val msg = err.message ?: "Could not save to Documents"
+                        _watchDownloadState.value = DownloadState.Error(msg)
+                        _messages.tryEmit(msg)
+                    }
+                } else {
+                    _watchDownloadState.value = state
+                    if (state is DownloadState.Error) {
+                        _messages.tryEmit(state.message)
+                    }
                 }
             }
         }

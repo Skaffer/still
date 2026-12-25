@@ -1,10 +1,13 @@
 package com.still.theme.platform
 
 import android.app.PendingIntent
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import com.still.theme.BuildConfig
 import kotlinx.coroutines.Dispatchers
@@ -213,6 +216,40 @@ class UpdateManager(
             emit(DownloadState.Error(e.message ?: "Download error"))
         }
     }.flowOn(Dispatchers.IO)
+
+    fun saveFileToDocuments(apkFile: File, displayName: String): Result<String> = runCatching {
+        val resolver = context.contentResolver
+        val relPath = "${Environment.DIRECTORY_DOCUMENTS}/Still"
+        val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+
+        // Remove any previous copy with the exact same name so we don't pile up duplicates
+        runCatching {
+            resolver.delete(
+                collection,
+                "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                arrayOf(displayName, "$relPath/"),
+            )
+        }
+
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(collection, values)
+            ?: error("Could not create file in Documents/Still")
+        resolver.openOutputStream(uri)?.use { out ->
+            FileInputStream(apkFile).use { input ->
+                input.copyTo(out)
+            }
+        } ?: error("Could not write APK to Documents/Still")
+
+        values.clear()
+        values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        "Documents/Still/$displayName"
+    }
 
     fun downloadAndVerify(info: UpdateInfo): Flow<DownloadState> = flow {
         try {

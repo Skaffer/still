@@ -25,8 +25,8 @@ android {
         applicationId = "com.still.theme"
         minSdk = 30
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.5.1"
+        versionCode = 13
+        versionName = "0.5.2"
     }
 
     val releaseKeystorePath = resolveSecret("STILL_KEYSTORE_PATH")
