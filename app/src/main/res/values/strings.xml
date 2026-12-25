@@ -6,4 +6,5 @@
     <string name="notification_listener_label">Still Haptics</string>
     <string name="update_channel_name">App Updates</string>
     <string name="update_channel_description">Notifications when a new version of Still is available on GitHub Releases.</string>
+    <string name="dream_label">Still Ambient</string>
 </resources>

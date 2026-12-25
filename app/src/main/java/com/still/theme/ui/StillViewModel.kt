@@ -558,6 +558,17 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openDreamSettings() {
+        runCatching {
+            val intent = Intent(Settings.ACTION_DREAM_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            _messages.tryEmit("Open Settings → Display → Screen saver → Still Ambient")
+        }
+    }
+
     fun openPixelWatchApp() {
         runCatching {
             val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.wear.companion")

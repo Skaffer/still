@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.Wallpaper
@@ -34,7 +35,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.still.theme.ui.components.HairlineDivider
+import com.still.theme.ui.screens.AmbientFocusDialog
 import com.still.theme.ui.screens.HapticsStudioScreen
 import com.still.theme.ui.screens.PacksScreen
 import com.still.theme.ui.screens.SettingsSheet
@@ -67,6 +71,7 @@ fun StillApp(viewModel: StillViewModel) {
     val hasUpdate by viewModel.hasAvailableUpdate.collectAsState()
     val pendingWrite by viewModel.pendingWriteSettings.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showAmbient by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { msg ->
@@ -110,23 +115,32 @@ fun StillApp(viewModel: StillViewModel) {
                             color = c.ink,
                         )
                     }
-                    Box {
-                        IconButton(onClick = { viewModel.setShowSettingsSheet(true) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { showAmbient = true }) {
                             Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Settings & Updates",
+                                imageVector = Icons.Outlined.NightsStay,
+                                contentDescription = "Ambient & Focus Mode",
                                 tint = c.ink,
                             )
                         }
-                        if (hasUpdate) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 10.dp, end = 10.dp)
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(c.positive)
-                            )
+                        Box {
+                            IconButton(onClick = { viewModel.setShowSettingsSheet(true) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = "Settings & Updates",
+                                    tint = c.ink,
+                                )
+                            }
+                            if (hasUpdate) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 10.dp, end = 10.dp)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(c.positive)
+                                )
+                            }
                         }
                     }
                 }
@@ -216,6 +230,15 @@ fun StillApp(viewModel: StillViewModel) {
             viewModel = viewModel,
             settings = settings,
             onDismiss = { viewModel.setShowSettingsSheet(false) },
+        )
+    }
+
+    if (showAmbient) {
+        AmbientFocusDialog(
+            viewModel = viewModel,
+            wallpaperSpec = activePack.wallpaper,
+            dayPhase = settings.dayPhase,
+            onDismiss = { showAmbient = false },
         )
     }
 

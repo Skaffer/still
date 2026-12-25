@@ -184,6 +184,20 @@ fun SettingsSheet(
             }
 
             HairlineDivider()
+            Text("AMBIENT SCREEN SAVER", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Text(
+                "Use your active Still wallpaper and drifting OLED clock as Android's charging screen saver.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.inkMuted,
+            )
+            MonochromeButton(
+                text = "Open Screen Saver Settings",
+                onClick = { viewModel.openDreamSettings() },
+                outlined = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            HairlineDivider()
             Text("PRIVACY", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Text(
                 "All wallpapers, sounds, and vibrations are generated locally on-device with zero analytics or cloud accounts. The optional Notification Listener reads only the source app package name.",
