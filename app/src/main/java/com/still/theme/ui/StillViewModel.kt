@@ -558,6 +558,21 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openPixelWatchApp() {
+        runCatching {
+            val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.apps.wear.companion")
+                ?: context.packageManager.getLaunchIntentForPackage("com.google.android.wearable.app")
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
+            } else {
+                _messages.tryEmit("Pixel Watch app not found")
+            }
+        }.onFailure {
+            _messages.tryEmit("Could not open Pixel Watch app")
+        }
+    }
+
     fun exportWatchPng() {
         viewModelScope.launch {
             _isBusy.value = true

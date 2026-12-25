@@ -230,22 +230,22 @@ fun WatchStudioScreen(
             }
         }
 
-        // Sync & Export actions
+        // Primary Watch actions
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 MonochromeButton(
-                    text = "Sync to Watch",
-                    onClick = { viewModel.syncWatchFace() },
-                    loading = isBusy,
+                    text = "Open Watch App",
+                    onClick = { viewModel.openPixelWatchApp() },
                     modifier = Modifier.weight(1f),
                 )
                 MonochromeButton(
                     text = "Export PNG",
                     onClick = { viewModel.exportWatchPng() },
                     outlined = true,
+                    loading = isBusy,
                     modifier = Modifier.weight(1f),
                 )
             }
