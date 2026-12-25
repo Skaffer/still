@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +42,7 @@ import com.still.theme.core.model.MinimalPalettes
 import com.still.theme.core.model.WallpaperSpec
 import com.still.theme.core.model.WatchClockStyle
 import com.still.theme.core.model.WatchFaceSpec
+import com.still.theme.platform.DownloadState
 import com.still.theme.ui.StillViewModel
 import com.still.theme.ui.components.HairlineDivider
 import com.still.theme.ui.components.MinimalPillSelector
@@ -60,6 +63,7 @@ fun WatchStudioScreen(
 ) {
     val c = StillThemeDefaults.colors
     var previewAmbient by remember { mutableStateOf(false) }
+    val watchDl by viewModel.watchDownloadState.collectAsState()
     val palette = MinimalPalettes.byId(wallpaperSpec.paletteId)
     val inkColor = if (previewAmbient) {
         Color(0xFFB5B2AA)
@@ -320,6 +324,49 @@ fun WatchStudioScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
+            Spacer(modifier = Modifier.height(14.dp))
+            HairlineDivider()
+            Spacer(modifier = Modifier.height(10.dp))
+            Text("WATCH APP INSTALLER", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                "Need to install Still Minimal on your watch while away from a PC? Grab the latest signed Wear OS APK and share it directly to Wear Installer 2 or Bugjaeger.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.inkMuted,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            val downloading = watchDl is DownloadState.Downloading || watchDl is DownloadState.Verifying
+            MonochromeButton(
+                text = "Download Watch APK",
+                onClick = { viewModel.downloadAndShareWatchApk() },
+                outlined = true,
+                loading = downloading,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            when (val st = watchDl) {
+                is DownloadState.Downloading -> {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.fillMaxWidth())
+                    Text("Downloading ${(st.progress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                }
+                is DownloadState.Verifying -> {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Verifying SHA-256 checksum…", style = MaterialTheme.typography.labelSmall, color = c.inkMuted)
+                }
+                is DownloadState.ReadyToInstall -> {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        if (st.verifiedChecksum) "Verified — choose Wear Installer 2 or Bugjaeger." else "Ready to send to Wear Installer 2.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.positive,
+                    )
+                }
+                is DownloadState.Error -> {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(st.message, style = MaterialTheme.typography.labelSmall, color = c.warning)
+                }
+                else -> Unit
+            }
         }
 
         item { Spacer(modifier = Modifier.height(24.dp)) }

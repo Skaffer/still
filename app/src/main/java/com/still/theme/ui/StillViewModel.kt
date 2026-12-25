@@ -114,6 +114,9 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     private val _isCheckingUpdate = MutableStateFlow(false)
     val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
 
+    private val _watchDownloadState = MutableStateFlow<DownloadState?>(null)
+    val watchDownloadState: StateFlow<DownloadState?> = _watchDownloadState.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -564,6 +567,45 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { _messages.tryEmit("Saved to Pictures/Still Watch") }
                 .onFailure { err -> _messages.tryEmit("Export error: ${err.message}") }
             _isBusy.value = false
+        }
+    }
+
+    fun downloadAndShareWatchApk() {
+        viewModelScope.launch {
+            val snap = settings.value
+            _watchDownloadState.value = DownloadState.Downloading(0f, 0L, 1L)
+            val infoRes = updateManager.fetchLatestWearApkInfo(snap.githubOwner, snap.githubRepo)
+            val info = infoRes.getOrElse { err ->
+                _watchDownloadState.value = DownloadState.Error(err.message ?: "Watch APK unavailable")
+                _messages.tryEmit(err.message ?: "Watch APK unavailable")
+                return@launch
+            }
+            updateManager.downloadWearApkToShareCache(info).collect { state ->
+                _watchDownloadState.value = state
+                if (state is DownloadState.ReadyToInstall) {
+                    runCatching {
+                        val uri = FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            state.apkFile,
+                        )
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "application/vnd.android.package-archive"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        val chooser = Intent.createChooser(shareIntent, "Send Watch APK to Wear Installer 2 / Bugjaeger").apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(chooser)
+                        _messages.tryEmit("Downloaded ${info.apkName} — open with Wear Installer 2")
+                    }.onFailure { err ->
+                        _messages.tryEmit("Share error: ${err.message}")
+                    }
+                } else if (state is DownloadState.Error) {
+                    _messages.tryEmit(state.message)
+                }
+            }
         }
     }
 

@@ -126,6 +126,94 @@ class UpdateManager(
         }
     }
 
+    suspend fun fetchLatestWearApkInfo(owner: String, repo: String): Result<UpdateInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(owner.isNotBlank() && repo.isNotBlank() && owner != "your-github-username") {
+                "Configure GitHub owner/repo in Settings first."
+            }
+            val url = "https://api.github.com/repos/$owner/$repo/releases/latest"
+            val request = Request.Builder()
+                .url(url)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "Still-Android/${BuildConfig.VERSION_NAME}")
+                .build()
+            client.newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "GitHub API error (${response.code})" }
+                val body = response.body?.string().orEmpty()
+                val release = json.decodeFromString<GitHubReleaseDto>(body)
+                val wearAsset = release.assets.firstOrNull {
+                    it.name.endsWith(".apk", ignoreCase = true) && it.name.contains("wear", ignoreCase = true)
+                } ?: error("Release ${release.tagName} has no Wear OS APK yet.")
+                val checksumAsset = release.assets.firstOrNull {
+                    it.name.equals("checksums.txt", ignoreCase = true) ||
+                        it.name.endsWith(".sha256", ignoreCase = true)
+                }
+                UpdateInfo(
+                    versionTag = release.tagName,
+                    semVer = SemVer.parse(release.tagName) ?: SemVer(0, 5, 0),
+                    releaseNotes = release.body?.trim().orEmpty(),
+                    apkName = wearAsset.name,
+                    apkUrl = wearAsset.downloadUrl,
+                    apkSizeBytes = wearAsset.size,
+                    checksumUrl = checksumAsset?.downloadUrl,
+                )
+            }
+        }
+    }
+
+    fun downloadWearApkToShareCache(info: UpdateInfo): Flow<DownloadState> = flow {
+        try {
+            val shareDir = File(context.cacheDir, "share").apply { mkdirs() }
+            val apkFile = File(shareDir, info.apkName)
+            val request = Request.Builder()
+                .url(info.apkUrl)
+                .header("User-Agent", "Still-Android/${BuildConfig.VERSION_NAME}")
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    emit(DownloadState.Error("Download failed (${response.code})"))
+                    return@flow
+                }
+                val body = response.body ?: run {
+                    emit(DownloadState.Error("Empty download body"))
+                    return@flow
+                }
+                val total = if (body.contentLength() > 0L) body.contentLength() else info.apkSizeBytes
+                var bytesRead = 0L
+                val buffer = ByteArray(16 * 1024)
+                body.byteStream().use { input ->
+                    apkFile.outputStream().use { output ->
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read <= 0) break
+                            output.write(buffer, 0, read)
+                            bytesRead += read
+                            val prog = if (total > 0L) (bytesRead.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                            emit(DownloadState.Downloading(prog, bytesRead, total))
+                        }
+                    }
+                }
+            }
+            emit(DownloadState.Verifying)
+            var verified = false
+            if (info.checksumUrl != null) {
+                val expected = fetchExpectedSha256(info.checksumUrl, info.apkName)
+                if (expected != null) {
+                    val actual = sha256Hex(apkFile)
+                    if (!actual.equals(expected, ignoreCase = true)) {
+                        apkFile.delete()
+                        emit(DownloadState.Error("SHA-256 verification failed."))
+                        return@flow
+                    }
+                    verified = true
+                }
+            }
+            emit(DownloadState.ReadyToInstall(apkFile, verified))
+        } catch (e: Exception) {
+            emit(DownloadState.Error(e.message ?: "Download error"))
+        }
+    }.flowOn(Dispatchers.IO)
+
     fun downloadAndVerify(info: UpdateInfo): Flow<DownloadState> = flow {
         try {
             val cacheDir = File(context.cacheDir, "updates").apply { mkdirs() }
