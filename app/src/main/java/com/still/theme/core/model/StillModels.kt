@@ -533,6 +533,20 @@ enum class WallpaperTarget(val displayName: String) {
     BOTH("Both Screens"),
 }
 
+@Serializable
+enum class WatchClockStyle(val displayName: String) {
+    ANALOG("Analog"),
+    DIGITAL("Digital"),
+}
+
+@Serializable
+data class WatchFaceSpec(
+    val clockStyle: WatchClockStyle = WatchClockStyle.ANALOG,
+    val showBackgroundArt: Boolean = true,
+    val backgroundDim: Float = 0.25f,
+    val showSeconds: Boolean = true,
+)
+
 data class NoteOnset(
     val timeMs: Int,
     val velocity: Float,

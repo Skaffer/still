@@ -101,8 +101,9 @@ class UpdateManager(
                     return@withContext UpdateCheckResult.UpToDate(BuildConfig.VERSION_NAME)
                 }
 
-                val apkAsset = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }
-                    ?: return@withContext UpdateCheckResult.Error("Release ${release.tagName} has no APK asset.")
+                val apkAsset = release.assets.firstOrNull {
+                    it.name.endsWith(".apk", ignoreCase = true) && !it.name.contains("wear", ignoreCase = true)
+                } ?: return@withContext UpdateCheckResult.Error("Release ${release.tagName} has no phone APK asset.")
                 val checksumAsset = release.assets.firstOrNull {
                     it.name.equals("checksums.txt", ignoreCase = true) ||
                         it.name.endsWith(".sha256", ignoreCase = true)

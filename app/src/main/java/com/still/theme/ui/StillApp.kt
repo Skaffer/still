@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +48,7 @@ import com.still.theme.ui.screens.PacksScreen
 import com.still.theme.ui.screens.SettingsSheet
 import com.still.theme.ui.screens.SoundStudioScreen
 import com.still.theme.ui.screens.WallpaperStudioScreen
+import com.still.theme.ui.screens.WatchStudioScreen
 import com.still.theme.ui.theme.StillThemeDefaults
 
 @Composable
@@ -54,6 +56,7 @@ fun StillApp(viewModel: StillViewModel) {
     val c = StillThemeDefaults.colors
     val selectedTab by viewModel.selectedTab.collectAsState()
     val activePack by viewModel.activePack.collectAsState()
+    val watchSpec by viewModel.watchSpec.collectAsState()
     val savedPacks by viewModel.savedPacks.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val activeSoundMode by viewModel.activeSoundMode.collectAsState()
@@ -156,6 +159,9 @@ fun StillApp(viewModel: StillViewModel) {
                     BottomTabItem(StudioTab.HAPTICS, Icons.Outlined.Vibration, selectedTab == StudioTab.HAPTICS) {
                         viewModel.selectTab(StudioTab.HAPTICS)
                     }
+                    BottomTabItem(StudioTab.WATCH, Icons.Outlined.Watch, selectedTab == StudioTab.WATCH) {
+                        viewModel.selectTab(StudioTab.WATCH)
+                    }
                 }
             }
         },
@@ -193,6 +199,13 @@ fun StillApp(viewModel: StillViewModel) {
                     nlsEnabled = settings.notificationListenerEnabled,
                     vibrateOnlyMode = settings.vibrateOnlyModeOnly,
                     appRules = appRules,
+                )
+                StudioTab.WATCH -> WatchStudioScreen(
+                    viewModel = viewModel,
+                    wallpaperSpec = activePack.wallpaper,
+                    watchSpec = watchSpec,
+                    dayPhase = settings.dayPhase,
+                    isBusy = isBusy,
                 )
             }
         }
@@ -245,7 +258,7 @@ private fun BottomTabItem(
     Column(
         modifier = Modifier
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {

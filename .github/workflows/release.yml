@@ -37,26 +37,29 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            cp app/release.keystore wear/release.keystore
             echo "STILL_KEYSTORE_PATH=release.keystore" >> $GITHUB_ENV
           fi
 
       - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
-      - name: Build signed release APK
+      - name: Build signed phone & Pixel Watch APKs
         env:
           STILL_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           STILL_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           STILL_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew :app:assembleRelease :wear:assembleRelease --no-daemon
 
       - name: Prepare release artifacts & SHA-256 checksums
         run: |
           mkdir -p release-output
           TAG_NAME="${{ github.event.inputs.tag || github.ref_name }}"
           APK_NAME="still-${TAG_NAME}.apk"
+          WEAR_APK_NAME="still-wear-${TAG_NAME}.apk"
           cp app/build/outputs/apk/release/app-release.apk "release-output/${APK_NAME}"
-          (cd release-output && sha256sum "${APK_NAME}" > checksums.txt)
+          cp wear/build/outputs/apk/release/wear-release.apk "release-output/${WEAR_APK_NAME}"
+          (cd release-output && sha256sum "${APK_NAME}" "${WEAR_APK_NAME}" > checksums.txt)
           cat release-output/checksums.txt
 
       - name: Publish GitHub Release

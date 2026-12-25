@@ -22,6 +22,7 @@ import com.still.theme.core.model.SoundSpec
 import com.still.theme.core.model.ThemePack
 import com.still.theme.core.model.WallpaperSpec
 import com.still.theme.core.model.WallpaperTarget
+import com.still.theme.core.model.WatchFaceSpec
 import com.still.theme.core.storage.AppHapticRuleEntity
 import com.still.theme.core.storage.StillDatabase
 import com.still.theme.core.storage.StillPreferences
@@ -41,6 +42,7 @@ import com.still.theme.platform.UpdateCheckResult
 import com.still.theme.platform.UpdateInfo
 import com.still.theme.platform.UpdateManager
 import com.still.theme.platform.WallpaperApplier
+import com.still.theme.platform.WatchSyncManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -63,6 +65,7 @@ enum class StudioTab(val label: String) {
     WALLPAPER("Wallpaper"),
     SOUND("Sound"),
     HAPTICS("Haptics"),
+    WATCH("Watch"),
 }
 
 data class PendingWriteSettings(
@@ -83,6 +86,9 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _activePack = MutableStateFlow(CohesiveThemeGenerator.generatePack(seed = 1042, moodIndex = 1))
     val activePack: StateFlow<ThemePack> = _activePack.asStateFlow()
+
+    private val _watchSpec = MutableStateFlow(WatchFaceSpec())
+    val watchSpec: StateFlow<WatchFaceSpec> = _watchSpec.asStateFlow()
 
     private val _activeSoundMode = MutableStateFlow(SoundMode.NOTIFICATION)
     val activeSoundMode: StateFlow<SoundMode> = _activeSoundMode.asStateFlow()
@@ -531,6 +537,35 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
 
     fun isNotificationListenerGranted(): Boolean =
         StillNotificationListenerService.isPermissionGranted(context)
+
+    // --- Watch Studio (Pixel Watch 2) ---
+    fun updateWatchSpec(transform: (WatchFaceSpec) -> WatchFaceSpec) {
+        _watchSpec.update(transform)
+    }
+
+    fun syncWatchFace() {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val snap = settings.value
+            val phase = StillLiveWallpaperService.computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
+            WatchSyncManager.syncToWatch(context, _activePack.value.wallpaper, _watchSpec.value, phase)
+                .onSuccess { msg -> _messages.tryEmit(msg) }
+                .onFailure { err -> _messages.tryEmit("Watch sync error: ${err.message}") }
+            _isBusy.value = false
+        }
+    }
+
+    fun exportWatchPng() {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val snap = settings.value
+            val phase = StillLiveWallpaperService.computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
+            WatchSyncManager.exportWatchPng(context, _activePack.value.wallpaper, _watchSpec.value, phase)
+                .onSuccess { _messages.tryEmit("Saved to Pictures/Still Watch") }
+                .onFailure { err -> _messages.tryEmit("Export error: ${err.message}") }
+            _isBusy.value = false
+        }
+    }
 
     // --- Remote Auto-Updater ---
     fun updateGithubTarget(owner: String, repo: String) {

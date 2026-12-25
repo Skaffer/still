@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Still"
-include(":app")
+include(":app", ":wear")
