@@ -32,3 +32,12 @@ Output APK: `app\build\outputs\apk\debug\app-debug.apk`
    ```powershell
    .\scripts\release.ps1 -VersionTag v0.2.0 -Notes "Added refinements"
    ```
+
+## Google Play Internal Testing (Phone + Pixel Watch 2 Auto-Updates)
+Once your Play Console account is verified:
+1. Create two app entries in Play Console:
+   - **`Still`** — package `com.still.theme`
+   - **`Still Minimal (Watch Face)`** — package `com.still.theme.watchface` (enable Wear OS form factor)
+2. Upload the first `.aab` bundles from the latest GitHub Release (`still-v*.aab` and `still-wear-v*.aab`) to the **Internal testing** track and add your Gmail as a tester.
+3. Add the Play Console service-account JSON as a GitHub Actions secret named **`PLAY_SERVICE_ACCOUNT_JSON`**.
+4. From then on, every pushed `v*` tag automatically uploads both signed `.aab` bundles to **Internal testing** — updating both your Pixel 10 Pro and Pixel Watch 2 silently through Google Play!
