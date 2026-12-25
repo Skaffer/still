@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WatchFace width="450" height="450" clipShape="CIRCLE">
+    <Metadata key="CLOCK_TYPE" value="ANALOG" />
+    <Metadata key="PREVIEW_TIME" value="10:09:32" />
+
+    <UserConfigurations>
+        <ListConfiguration
+            id="background_style"
+            displayName="cfg_background"
+            defaultValue="amber">
+            <ListOption id="amber" displayName="bg_amber" icon="bg_phoenix_amber" />
+            <ListOption id="obsidian" displayName="bg_obsidian" icon="bg_phoenix_obsidian" />
+            <ListOption id="cobalt" displayName="bg_cobalt" icon="bg_phoenix_cobalt" />
+            <ListOption id="circuit" displayName="bg_circuit" icon="bg_circuit" />
+            <ListOption id="horizon" displayName="bg_horizon" icon="bg_horizon_mist" />
+            <ListOption id="black" displayName="bg_black" />
+        </ListConfiguration>
+
+        <ListConfiguration
+            id="clock_style"
+            displayName="cfg_clock_style"
+            defaultValue="analog">
+            <ListOption id="analog" displayName="clock_analog" />
+            <ListOption id="digital" displayName="clock_digital" />
+        </ListConfiguration>
+
+        <ColorConfiguration
+            id="accent_color"
+            displayName="cfg_accent_color"
+            defaultValue="amber">
+            <ColorOption id="amber" displayName="color_amber" colors="#FFE0B07E #FFF5F3EE" />
+            <ColorOption id="chalk" displayName="color_chalk" colors="#FFEAE6DE #FFF5F3EE" />
+            <ColorOption id="cobalt" displayName="color_cobalt" colors="#FF9FB2D4 #FFF0F3F8" />
+            <ColorOption id="sage" displayName="color_sage" colors="#FFB8C7AB #FFF2F4EE" />
+        </ColorConfiguration>
+
+        <BooleanConfiguration
+            id="show_seconds"
+            displayName="cfg_show_seconds"
+            defaultValue="TRUE" />
+    </UserConfigurations>
+
+    <Scene backgroundColor="#FF000000">
+        <!-- Switchable minimalist backgrounds (hidden in Ambient/AOD for pure OLED black) -->
+        <ListConfiguration id="background_style">
+            <ListOption id="amber">
+                <PartImage x="0" y="0" width="450" height="450" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Image resource="bg_phoenix_amber" />
+                </PartImage>
+            </ListOption>
+            <ListOption id="obsidian">
+                <PartImage x="0" y="0" width="450" height="450" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Image resource="bg_phoenix_obsidian" />
+                </PartImage>
+            </ListOption>
+            <ListOption id="cobalt">
+                <PartImage x="0" y="0" width="450" height="450" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Image resource="bg_phoenix_cobalt" />
+                </PartImage>
+            </ListOption>
+            <ListOption id="circuit">
+                <PartImage x="0" y="0" width="450" height="450" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Image resource="bg_circuit" />
+                </PartImage>
+            </ListOption>
+            <ListOption id="horizon">
+                <PartImage x="0" y="0" width="450" height="450" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Image resource="bg_horizon_mist" />
+                </PartImage>
+            </ListOption>
+            <ListOption id="black" />
+        </ListConfiguration>
+
+        <!-- Complication 1: Top subtle date / short text -->
+        <ComplicationSlot
+            x="135"
+            y="62"
+            width="180"
+            height="48"
+            slotId="100"
+            supportedTypes="SHORT_TEXT EMPTY"
+            isCustomizable="TRUE">
+            <BoundingRoundBox x="0" y="0" width="180" height="48" cornerRadius="24" />
+            <DefaultProviderPolicy
+                defaultSystemProvider="DAY_AND_DATE"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <Complication type="SHORT_TEXT">
+                <PartText x="0" y="0" width="180" height="48">
+                    <Variant mode="AMBIENT" target="alpha" value="150" />
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="18" weight="LIGHT" color="#E8E6E0">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+
+        <!-- Complication 2: Left circular ring (default Watch Battery) -->
+        <ComplicationSlot
+            x="52"
+            y="189"
+            width="72"
+            height="72"
+            slotId="101"
+            supportedTypes="RANGED_VALUE SHORT_TEXT EMPTY"
+            isCustomizable="TRUE">
+            <BoundingOval x="0" y="0" width="72" height="72" />
+            <DefaultProviderPolicy
+                defaultSystemProvider="WATCH_BATTERY"
+                defaultSystemProviderType="RANGED_VALUE" />
+            <Complication type="RANGED_VALUE">
+                <PartDraw x="0" y="0" width="72" height="72">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Arc centerX="36" centerY="36" width="66" height="66" startAngle="0" endAngle="360">
+                        <Stroke color="#36F0EEE8" thickness="2.5" />
+                    </Arc>
+                    <Arc
+                        centerX="36"
+                        centerY="36"
+                        width="66"
+                        height="66"
+                        startAngle="0"
+                        endAngle="0">
+                        <Transform
+                            target="endAngle"
+                            value="360 * ([COMPLICATION.RANGED_VALUE_VALUE] - [COMPLICATION.RANGED_VALUE_MIN]) / max(1, ([COMPLICATION.RANGED_VALUE_MAX] - [COMPLICATION.RANGED_VALUE_MIN]))" />
+                        <Stroke color="[CONFIGURATION.accent_color.0]" thickness="2.5" cap="ROUND" />
+                    </Arc>
+                </PartDraw>
+                <PartText x="8" y="20" width="56" height="32">
+                    <Variant mode="AMBIENT" target="alpha" value="150" />
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="15" weight="LIGHT" color="#F0EEE8">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="SHORT_TEXT">
+                <PartDraw x="0" y="0" width="72" height="72">
+                    <Variant mode="AMBIENT" target="alpha" value="100" />
+                    <Arc centerX="36" centerY="36" width="66" height="66" startAngle="0" endAngle="360">
+                        <Stroke color="#44F0EEE8" thickness="2" />
+                    </Arc>
+                </PartDraw>
+                <PartText x="8" y="20" width="56" height="32">
+                    <Variant mode="AMBIENT" target="alpha" value="150" />
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="14" weight="LIGHT" color="#F0EEE8">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+
+        <!-- Complication 3: Right circular ring (default Steps) -->
+        <ComplicationSlot
+            x="326"
+            y="189"
+            width="72"
+            height="72"
+            slotId="102"
+            supportedTypes="SHORT_TEXT RANGED_VALUE EMPTY"
+            isCustomizable="TRUE">
+            <BoundingOval x="0" y="0" width="72" height="72" />
+            <DefaultProviderPolicy
+                defaultSystemProvider="STEP_COUNT"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <Complication type="SHORT_TEXT">
+                <PartDraw x="0" y="0" width="72" height="72">
+                    <Variant mode="AMBIENT" target="alpha" value="100" />
+                    <Arc centerX="36" centerY="36" width="66" height="66" startAngle="0" endAngle="360">
+                        <Stroke color="#44F0EEE8" thickness="2" />
+                    </Arc>
+                </PartDraw>
+                <PartText x="8" y="20" width="56" height="32">
+                    <Variant mode="AMBIENT" target="alpha" value="150" />
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="14" weight="LIGHT" color="#F0EEE8">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="RANGED_VALUE">
+                <PartDraw x="0" y="0" width="72" height="72">
+                    <Variant mode="AMBIENT" target="alpha" value="110" />
+                    <Arc centerX="36" centerY="36" width="66" height="66" startAngle="0" endAngle="360">
+                        <Stroke color="#36F0EEE8" thickness="2.5" />
+                    </Arc>
+                    <Arc
+                        centerX="36"
+                        centerY="36"
+                        width="66"
+                        height="66"
+                        startAngle="0"
+                        endAngle="0">
+                        <Transform
+                            target="endAngle"
+                            value="360 * ([COMPLICATION.RANGED_VALUE_VALUE] - [COMPLICATION.RANGED_VALUE_MIN]) / max(1, ([COMPLICATION.RANGED_VALUE_MAX] - [COMPLICATION.RANGED_VALUE_MIN]))" />
+                        <Stroke color="[CONFIGURATION.accent_color.0]" thickness="2.5" cap="ROUND" />
+                    </Arc>
+                </PartDraw>
+                <PartText x="8" y="20" width="56" height="32">
+                    <Variant mode="AMBIENT" target="alpha" value="150" />
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="15" weight="LIGHT" color="#F0EEE8">
+                            <Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+
+        <!-- Switchable Clock Style: Ultra-Thin Analog vs Minimal Digital -->
+        <ListConfiguration id="clock_style">
+            <ListOption id="analog">
+                <PartImage x="0" y="0" width="450" height="450" alpha="255">
+                    <Variant mode="AMBIENT" target="alpha" value="120" />
+                    <Image resource="dial_ticks" />
+                </PartImage>
+                <AnalogClock x="0" y="0" width="450" height="450">
+                    <HourHand
+                        resource="hand_hour"
+                        x="215"
+                        y="107"
+                        width="20"
+                        height="128"
+                        pivotX="0.5"
+                        pivotY="0.92"
+                        tintColor="[CONFIGURATION.accent_color.1]">
+                        <Variant mode="AMBIENT" target="tintColor" value="#FFB5B2AA" />
+                    </HourHand>
+                    <MinuteHand
+                        resource="hand_minute"
+                        x="217"
+                        y="61"
+                        width="16"
+                        height="178"
+                        pivotX="0.5"
+                        pivotY="0.92"
+                        tintColor="[CONFIGURATION.accent_color.1]">
+                        <Variant mode="AMBIENT" target="tintColor" value="#FFB5B2AA" />
+                    </MinuteHand>
+                </AnalogClock>
+                <BooleanConfiguration id="show_seconds">
+                    <BooleanOption id="TRUE">
+                        <AnalogClock x="0" y="0" width="450" height="450">
+                            <SecondHand
+                                resource="hand_second"
+                                x="220"
+                                y="44"
+                                width="10"
+                                height="210"
+                                pivotX="0.5"
+                                pivotY="0.86"
+                                tintColor="[CONFIGURATION.accent_color.0]">
+                                <Variant mode="AMBIENT" target="alpha" value="0" />
+                                <Sweep frequency="15" />
+                            </SecondHand>
+                        </AnalogClock>
+                    </BooleanOption>
+                    <BooleanOption id="FALSE" />
+                </BooleanConfiguration>
+                <PartDraw x="217" y="217" width="16" height="16">
+                    <Ellipse x="0" y="0" width="16" height="16">
+                        <Fill color="[CONFIGURATION.accent_color.1]" />
+                    </Ellipse>
+                </PartDraw>
+            </ListOption>
+
+            <ListOption id="digital">
+                <DigitalClock x="85" y="175" width="280" height="100">
+                    <TimeText x="0" y="0" width="280" height="84" format="hh:mm" align="CENTER">
+                        <Variant mode="AMBIENT" target="alpha" value="180" />
+                        <Font family="SYNC_TO_DEVICE" size="64" weight="THIN" color="[CONFIGURATION.accent_color.1]" />
+                    </TimeText>
+                </DigitalClock>
+                <BooleanConfiguration id="show_seconds">
+                    <BooleanOption id="TRUE">
+                        <DigitalClock x="175" y="256" width="100" height="36">
+                            <TimeText x="0" y="0" width="100" height="36" format=":ss" align="CENTER">
+                                <Variant mode="AMBIENT" target="alpha" value="0" />
+                                <Font family="SYNC_TO_DEVICE" size="18" weight="LIGHT" color="[CONFIGURATION.accent_color.0]" />
+                            </TimeText>
+                        </DigitalClock>
+                    </BooleanOption>
+                    <BooleanOption id="FALSE" />
+                </BooleanConfiguration>
+            </ListOption>
+        </ListConfiguration>
+    </Scene>
+</WatchFace>

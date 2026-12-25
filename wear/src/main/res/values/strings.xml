@@ -2,4 +2,24 @@
 <resources>
     <string name="app_name">Still</string>
     <string name="watch_face_name">Still Minimal</string>
+
+    <string name="cfg_background">Background</string>
+    <string name="bg_amber">Phoenix Amber</string>
+    <string name="bg_obsidian">Phoenix Obsidian</string>
+    <string name="bg_cobalt">Phoenix Cobalt</string>
+    <string name="bg_circuit">Circuit Trace</string>
+    <string name="bg_horizon">Horizon Mist</string>
+    <string name="bg_black">Pure Black</string>
+
+    <string name="cfg_clock_style">Clock Style</string>
+    <string name="clock_analog">Analog</string>
+    <string name="clock_digital">Digital</string>
+
+    <string name="cfg_accent_color">Accent</string>
+    <string name="color_amber">Amber</string>
+    <string name="color_chalk">Chalk</string>
+    <string name="color_cobalt">Cobalt</string>
+    <string name="color_sage">Sage</string>
+
+    <string name="cfg_show_seconds">Seconds</string>
 </resources>

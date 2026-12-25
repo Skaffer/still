@@ -2,8 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.serialization)
 }
 
 val keystorePropsFile = rootProject.file("keystore.properties")
@@ -22,11 +20,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.still.theme"
-        minSdk = 30
+        applicationId = "com.still.theme.watchface"
+        minSdk = 33
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.5.2"
+        versionCode = 14
+        versionName = "0.6.0"
     }
 
     val releaseKeystorePath = resolveSecret("STILL_KEYSTORE_PATH")
@@ -60,23 +58,4 @@ android {
             isMinifyEnabled = false
         }
     }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-}
-
-dependencies {
-    implementation(libs.androidx.core.ktx)
-    implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.coroutines.play.services)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.play.services.wearable)
-    implementation(libs.androidx.wear.watchface)
-    implementation(libs.androidx.wear.watchface.complications.rendering)
 }

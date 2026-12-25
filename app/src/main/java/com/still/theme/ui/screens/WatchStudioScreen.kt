@@ -320,7 +320,7 @@ fun WatchStudioScreen(
             Text("COMPLICATIONS", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "Customize all 3 slots directly on your Pixel Watch 2 (long-press the watch face → Edit): Top date/text + Left & Right ring values (battery, steps, weather, heart rate).",
+                "Wear OS 7 uses Google's Watch Face Format (WFF). After installing still-wear-v*.apk from Documents/Still, long-press your watch face → Add new → Still Minimal. Customize Background (Phoenix Amber / Obsidian / Cobalt, Circuit Trace, Horizon Mist, Pure Black), Clock Style (Analog / Digital), Accent, Seconds, and all 3 complication slots right on your watch or in the Pixel Watch app!",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
