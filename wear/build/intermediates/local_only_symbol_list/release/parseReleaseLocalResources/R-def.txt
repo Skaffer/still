@@ -1,9 +1,0 @@
-R_DEF: Internal format may change without notice
-local
-drawable ic_launcher_background
-drawable ic_launcher_foreground
-drawable watch_preview
-mipmap ic_launcher
-string app_name
-string watch_face_name
-xml still_watch_face
