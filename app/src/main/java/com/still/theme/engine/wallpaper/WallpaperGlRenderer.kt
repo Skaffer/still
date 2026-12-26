@@ -33,6 +33,15 @@ class WallpaperGlRenderer(
     private var tiltY: Float = 0f
 
     @Volatile
+    private var touchX: Float = 0.5f
+
+    @Volatile
+    private var touchY: Float = 0.5f
+
+    @Volatile
+    private var touchStartNs: Long = 0L
+
+    @Volatile
     private var width: Int = 1
 
     @Volatile
@@ -51,6 +60,8 @@ class WallpaperGlRenderer(
     private var uMotionLoc = -1
     private var uSeedLoc = -1
     private var uTiltLoc = -1
+    private var uTouchPosLoc = -1
+    private var uTouchAgeLoc = -1
     private var uBgLoc = -1
     private var uPrimaryLoc = -1
     private var uSecondaryLoc = -1
@@ -64,6 +75,20 @@ class WallpaperGlRenderer(
     fun updateTilt(x: Float, y: Float) {
         this.tiltX = x.coerceIn(-1f, 1f)
         this.tiltY = y.coerceIn(-1f, 1f)
+    }
+
+    /**
+     * Trigger a calm touch ripple at normalized OpenGL UV coordinates ([0..1], bottom-up Y).
+     */
+    fun triggerTouch(uvX: Float, uvY: Float) {
+        this.touchX = uvX.coerceIn(0f, 1f)
+        this.touchY = uvY.coerceIn(0f, 1f)
+        this.touchStartNs = System.nanoTime()
+    }
+
+    fun isTouchAnimating(): Boolean {
+        val ts = touchStartNs
+        return ts != 0L && (System.nanoTime() - ts) < 1_900_000_000L
     }
 
     fun resetClock() {
@@ -140,6 +165,14 @@ class WallpaperGlRenderer(
             if (spec.tiltParallax) tiltX else 0f,
             if (spec.tiltParallax) tiltY else 0f,
         )
+        val ts = touchStartNs
+        val touchAge = if (spec.touchRipples && ts != 0L) {
+            ((System.nanoTime() - ts) / 1_000_000_000f).coerceAtLeast(0f)
+        } else {
+            99f
+        }
+        GLES30.glUniform2f(uTouchPosLoc, touchX, touchY)
+        GLES30.glUniform1f(uTouchAgeLoc, touchAge)
         GLES30.glUniform3f(uBgLoc, palette.bg[0], palette.bg[1], palette.bg[2])
         GLES30.glUniform3f(uPrimaryLoc, palette.primary[0], palette.primary[1], palette.primary[2])
         GLES30.glUniform3f(uSecondaryLoc, palette.secondary[0], palette.secondary[1], palette.secondary[2])
@@ -198,6 +231,8 @@ class WallpaperGlRenderer(
         uMotionLoc = GLES30.glGetUniformLocation(program, "uMotion")
         uSeedLoc = GLES30.glGetUniformLocation(program, "uSeed")
         uTiltLoc = GLES30.glGetUniformLocation(program, "uTilt")
+        uTouchPosLoc = GLES30.glGetUniformLocation(program, "uTouchPos")
+        uTouchAgeLoc = GLES30.glGetUniformLocation(program, "uTouchAge")
         uBgLoc = GLES30.glGetUniformLocation(program, "uBg")
         uPrimaryLoc = GLES30.glGetUniformLocation(program, "uPrimary")
         uSecondaryLoc = GLES30.glGetUniformLocation(program, "uSecondary")

@@ -231,6 +231,7 @@ data class WallpaperSpec(
     val motionSpeed: Float = 0.4f,     // 0f..1f
     val seed: Int = 1042,
     val tiltParallax: Boolean = true,
+    val touchRipples: Boolean = true,
 )
 
 @Serializable

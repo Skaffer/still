@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Casino
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -92,12 +93,12 @@ fun WallpaperStudioScreen(
                     .height(216.dp)
                     .aspectRatio(phoneAspectRatio)
                     .clip(RoundedCornerShape(18.dp))
-                    .border(1.dp, c.hairline, RoundedCornerShape(18.dp))
-                    .clickable { showFullscreenPreview = true },
+                    .border(1.dp, c.hairline, RoundedCornerShape(18.dp)),
             ) {
                 WallpaperPreviewSurface(
                     spec = spec,
                     dayPhase = effectivePhase,
+                    enableTouchRipples = true,
                     modifier = Modifier.fillMaxSize(),
                 )
                 Box(
@@ -105,8 +106,9 @@ fun WallpaperStudioScreen(
                         .align(Alignment.BottomEnd)
                         .padding(6.dp)
                         .clip(CircleShape)
-                        .background(c.surface.copy(alpha = 0.82f))
-                        .padding(5.dp),
+                        .background(c.surface.copy(alpha = 0.85f))
+                        .clickable { showFullscreenPreview = true }
+                        .padding(6.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.OpenInFull,
@@ -282,6 +284,25 @@ fun WallpaperStudioScreen(
                         onCheckedChange = { on -> viewModel.updateWallpaper { it.copy(tiltParallax = on) } },
                     )
                 }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Touch Ripples", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                        Text(
+                            "Tap home screen or preview for a subtle style-matched pulse.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.inkMuted,
+                        )
+                    }
+                    Switch(
+                        checked = spec.touchRipples,
+                        onCheckedChange = { on -> viewModel.updateWallpaper { it.copy(touchRipples = on) } },
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 Text("AUTO-REFRESH SCHEDULE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
                 Spacer(modifier = Modifier.height(8.dp))
@@ -303,15 +324,31 @@ fun WallpaperStudioScreen(
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable { showFullscreenPreview = false },
+                modifier = Modifier.fillMaxSize(),
             ) {
                 WallpaperPreviewSurface(
                     spec = spec,
                     dayPhase = effectivePhase,
+                    enableTouchRipples = true,
                     modifier = Modifier.fillMaxSize(),
                 )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 42.dp, end = 20.dp)
+                        .clip(CircleShape)
+                        .background(c.surface.copy(alpha = 0.85f))
+                        .border(1.dp, c.hairline.copy(alpha = 0.6f), CircleShape)
+                        .clickable { showFullscreenPreview = false }
+                        .padding(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Close preview",
+                        tint = c.ink,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -322,7 +359,7 @@ fun WallpaperStudioScreen(
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                 ) {
                     Text(
-                        text = "TAP ANYWHERE TO CLOSE",
+                        text = if (spec.touchRipples) "TAP ANYWHERE FOR RIPPLE" else "FULLSCREEN PREVIEW",
                         style = MaterialTheme.typography.labelSmall,
                         color = c.ink,
                     )

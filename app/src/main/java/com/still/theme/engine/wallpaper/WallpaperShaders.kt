@@ -34,6 +34,8 @@ object WallpaperShaders {
         uniform float uMotion;
         uniform float uSeed;
         uniform vec2 uTilt;
+        uniform vec2 uTouchPos;
+        uniform float uTouchAge;
         uniform vec3 uBg;
         uniform vec3 uPrimary;
         uniform vec3 uSecondary;
@@ -90,6 +92,39 @@ object WallpaperShaders {
             return 1.0 / max(min(uResolution.x, uResolution.y), 1.0);
         }
 
+        /**
+         * Aspect-correct distance from current fragment to the active touch point.
+         */
+        float touchDist() {
+            float aspect = uResolution.x / max(uResolution.y, 1.0);
+            vec2 d = vUv - uTouchPos;
+            if (aspect >= 1.0) {
+                d.x *= aspect;
+            } else {
+                d.y /= aspect;
+            }
+            return length(d);
+        }
+
+        /**
+         * Subtle universal hairline ripple + soft accent bloom (zero cost when uTouchAge >= 1.9).
+         */
+        vec3 applyTouchRipple(vec3 col, float strength) {
+            if (uTouchAge < 0.0 || uTouchAge > 1.85) return col;
+            float d = touchDist();
+            float px = pxSize();
+            float radius = uTouchAge * 0.56;
+            float fade = (1.0 - smoothstep(0.0, 1.85, uTouchAge));
+            fade = fade * fade;
+
+            float ring = 1.0 - smoothstep(px * 1.2, px * 4.5, abs(d - radius));
+            float dw = (d - radius) / 0.065;
+            float softWave = exp(-dw * dw);
+            float bloom = exp(-d * d / 0.04) * exp(-uTouchAge * 2.4);
+            float total = (ring * 0.42 + softWave * 0.16 + bloom * 0.22) * fade * strength;
+            return mix(col, uAccent, clamp(total, 0.0, 0.72));
+        }
+
         vec3 applyGrain(vec3 col, float amount) {
             float g = (hash21(gl_FragCoord.xy + fract(uSeed * 0.13) * 100.0) - 0.5) * amount;
             return clamp(col + g, 0.0, 1.0);
@@ -122,6 +157,7 @@ object WallpaperShaders {
             col = mix(col, uSecondary, clamp(w2 * 0.64, 0.0, 1.0));
             col = mix(col, uAccent, clamp(w3 * 0.46, 0.0, 1.0));
 
+            col = applyTouchRipple(col, 0.85);
             col = applyGrain(col, mix(0.012, 0.052, uSoftness));
             fragColor = vec4(col, 1.0);
         }
@@ -142,6 +178,12 @@ object WallpaperShaders {
 
             vec3 col = uBg;
 
+            float tActive = (uTouchAge >= 0.0 && uTouchAge < 1.85) ? (1.0 - smoothstep(0.0, 1.85, uTouchAge)) : 0.0;
+            float tRadius = uTouchAge * 0.52;
+            vec2 tCenter = uTouchPos - 0.5;
+            float tAspect = uResolution.x / max(uResolution.y, 1.0);
+            if (tAspect >= 1.0) tCenter.x *= tAspect; else tCenter.y /= tAspect;
+
             for (int i = 0; i < 14; i++) {
                 float fi = float(i);
                 if (fi >= lineCount) break;
@@ -152,6 +194,14 @@ object WallpaperShaders {
                 float wave = sin(p.x * 2.1 + s + fi * 0.22 + t * 0.45) * (0.09 + 0.05 * sin(s * 1.3 + fi * 0.14))
                            + sin(p.x * 4.2 - s * 0.7 + fi * 0.11 - t * 0.28) * 0.028;
                 float yCurve = yBase + wave;
+                float rippleSheen = 0.0;
+                if (tActive > 0.001) {
+                    float dtc = length(vec2(p.x, yCurve) - tCenter);
+                    float band = exp(-((dtc - tRadius) * (dtc - tRadius)) / 0.012);
+                    // Plucked silk string deflection away from touch center
+                    yCurve += sign(yCurve - tCenter.y + 0.0001) * band * tActive * 0.036;
+                    rippleSheen = band * tActive;
+                }
                 float d = abs(p.y - yCurve);
 
                 // Analytical hairline anti-aliasing
@@ -159,10 +209,11 @@ object WallpaperShaders {
 
                 // Subtle fade toward outer lines for airy gallery depth
                 float centerFade = 1.0 - abs(norm) * 0.65;
-                vec3 inkCol = mix(uSecondary, uAccent, 0.35 + 0.35 * sin(fi * 0.5 + s));
-                col = mix(col, inkCol, stroke * centerFade * 0.72);
+                vec3 inkCol = mix(uSecondary, uAccent, clamp(0.35 + 0.35 * sin(fi * 0.5 + s) + rippleSheen * 0.65, 0.0, 1.0));
+                col = mix(col, inkCol, stroke * clamp(centerFade * 0.72 + rippleSheen * 0.42, 0.0, 1.0));
             }
 
+            col = applyTouchRipple(col, 0.55);
             col = applyGrain(col, 0.015);
             fragColor = vec4(col, 1.0);
         }
@@ -360,6 +411,7 @@ object WallpaperShaders {
                 col = mix(col, mix(uBg, uPrimary, 0.45), veil * (1.0 - norm * 0.72) * 0.24);
             }
 
+            col = applyTouchRipple(col, 0.72);
             col = applyGrain(col, 0.018);
             fragColor = vec4(col, 1.0);
         }
@@ -393,6 +445,7 @@ object WallpaperShaders {
             col = mix(col, mix(uPrimary, uSecondary, vUv.y), inside * 0.74);
             col = mix(col, uAccent, inside * innerGrad * 0.34);
 
+            col = applyTouchRipple(col, 0.75);
             col = applyGrain(col, mix(0.014, 0.044, uSoftness));
             fragColor = vec4(col, 1.0);
         }
@@ -423,6 +476,7 @@ object WallpaperShaders {
             dotCol = mix(dotCol, uAccent, smoothstep(0.72, 0.98, energy));
 
             vec3 col = mix(uBg, dotCol, mask * 0.85);
+            col = applyTouchRipple(col, 0.80);
             col = applyGrain(col, 0.014);
             fragColor = vec4(col, 1.0);
         }
@@ -509,6 +563,17 @@ object WallpaperShaders {
             // Soft sweeping accent rim highlight near bottom-left plume origin
             float emberDot = exp(-dot(cornerDist, cornerDist) / 0.04) * (0.14 + 0.1 * sin(t * 1.4));
             col = mix(col, uAccent, emberDot * glowAmt);
+
+            // Warm ember flare surge from tap position across the feather lines
+            if (uTouchAge >= 0.0 && uTouchAge < 1.85) {
+                float td = touchDist();
+                float tr = uTouchAge * 0.62;
+                float tf = 1.0 - smoothstep(0.0, 1.85, uTouchAge);
+                tf = tf * tf;
+                float flareRing = exp(-((td - tr) * (td - tr)) / 0.008) * tf;
+                float flareCore = exp(-td * td / 0.032) * exp(-uTouchAge * 2.6);
+                col = mix(col, uAccent, clamp((flareRing * 0.38 + flareCore * 0.34), 0.0, 0.75));
+            }
 
             col = applyGrain(col, 0.014);
             fragColor = vec4(col, 1.0);
@@ -621,6 +686,7 @@ object WallpaperShaders {
                 }
             }
 
+            col = applyTouchRipple(col, 1.05);
             col = applyGrain(col, 0.013);
             fragColor = vec4(col, 1.0);
         }

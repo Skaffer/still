@@ -394,9 +394,11 @@ fun WallpaperPreviewSurface(
     dayPhase: Float = 0.5f,
     modifier: Modifier = Modifier,
     animate: Boolean = true,
+    enableTouchRipples: Boolean = false,
 ) {
     val renderer = remember { WallpaperGlRenderer(spec, animate = animate) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val view = LocalView.current
     var glViewRef by remember { mutableIntStateOf(0) }
     val viewHolder = remember { mutableListOf<GLSurfaceView>() }
 
@@ -420,7 +422,20 @@ fun WallpaperPreviewSurface(
     }
 
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.then(
+            if (enableTouchRipples && spec.touchRipples) {
+                Modifier.pointerInput(spec.touchRipples) {
+                    detectTapGestures { offset ->
+                        val u = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        val v = (1f - offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        renderer.triggerTouch(u, v)
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                }
+            } else {
+                Modifier
+            }
+        ),
         factory = { context ->
             GLSurfaceView(context).apply {
                 setEGLContextClientVersion(3)

@@ -13,7 +13,9 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.os.PowerManager
 import android.service.wallpaper.WallpaperService
+import android.view.MotionEvent
 import android.view.SurfaceHolder
+import com.still.theme.engine.haptics.HapticPreviewPlayer
 import com.still.theme.core.model.RefreshSchedule
 import com.still.theme.core.model.WallpaperSpec
 import com.still.theme.core.storage.StillPreferences
@@ -39,6 +41,7 @@ class StillLiveWallpaperService : WallpaperService() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val powerManager by lazy { getSystemService(Context.POWER_SERVICE) as PowerManager }
         private val sensorManager by lazy { getSystemService(Context.SENSOR_SERVICE) as SensorManager }
+        private val hapticFeedback by lazy { HapticPreviewPlayer(applicationContext) }
         private val gravitySensor: Sensor? by lazy {
             sensorManager.getDefaultSensor(Sensor.TYPE_GRAVITY)
                 ?: sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -83,6 +86,7 @@ class StillLiveWallpaperService : WallpaperService() {
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
+            setTouchEventsEnabled(true)
             val prefs = StillPreferences(applicationContext)
             prefsJob = scope.launch {
                 prefs.snapshot.collectLatest { snap ->
@@ -144,6 +148,16 @@ class StillLiveWallpaperService : WallpaperService() {
             prefsJob?.cancel()
             scope.cancel()
             super.onDestroy()
+        }
+
+        override fun onTouchEvent(event: MotionEvent) {
+            super.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && activeSpec.touchRipples && !powerManager.isPowerSaveMode) {
+                val u = (event.x / surfaceWidth.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val v = (1f - event.y / surfaceHeight.coerceAtLeast(1)).coerceIn(0f, 1f)
+                renderer?.triggerTouch(u, v)
+                hapticFeedback.playTapFeedback(intensity = 0.28f, crispness = 0.5f)
+            }
         }
 
         override fun onOffsetsChanged(
@@ -307,7 +321,8 @@ class StillLiveWallpaperService : WallpaperService() {
                             Thread.sleep(500L)
                         } else {
                             val recentlyMoved = (frameStartNs - lastActiveParallaxNs) < 600_000_000L
-                            val targetFrameMs = if (isParallaxMoving || recentlyMoved) 16L else 33L
+                            val touchActive = glRenderer.isTouchAnimating()
+                            val targetFrameMs = if (isParallaxMoving || recentlyMoved || touchActive) 16L else 33L
                             val frameMs = (System.nanoTime() - frameStartNs) / 1_000_000L
                             if (frameMs < targetFrameMs) {
                                 Thread.sleep(targetFrameMs - frameMs)
