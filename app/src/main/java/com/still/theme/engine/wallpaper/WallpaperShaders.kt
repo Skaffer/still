@@ -221,13 +221,15 @@ object WallpaperShaders {
             float haloW = mix(0.007, 0.032, uSoftness);
             float cutoff = haloW * 4.2 + lineW;
 
-            // Touch silk deflection point in rotated space
+            // Touch silk deflection point in rotated space (aligned with tilt & flare ring)
             float tActive = (uTouchAge >= 0.0 && uTouchAge < 1.85) ? (1.0 - smoothstep(0.0, 1.85, uTouchAge)) : 0.0;
+            tActive = tActive * tActive;
             vec2 tpRaw = uTouchPos - 0.5;
             float asp = uResolution.x / max(uResolution.y, 1.0);
             if (asp >= 1.0) tpRaw.x *= asp; else tpRaw.y /= asp;
+            tpRaw += uTilt * 0.085;
             vec2 tRot = vec2(tpRaw.x * ca - tpRaw.y * sa, tpRaw.x * sa + tpRaw.y * ca);
-            float tRad = uTouchAge * 0.55;
+            float tRad = uTouchAge * 0.58;
 
             for (int i = 0; i < 22; i++) {
                 float fi = float(i);
@@ -241,13 +243,15 @@ object WallpaperShaders {
                                + sin(rp.x * 4.5 - s * 0.6 - t * 0.22 + fi * 0.16) * driftAmp;
                 float yCurve = mainWave + spread * pinch + uTilt.y * (norm - 0.5) * 0.07;
 
-                // Subtle silk-string touch wave
+                // Subtle silk-string touch wave (smooth C-infinity bow — never tears or snaps!)
                 float touchBoost = 0.0;
                 if (tActive > 0.001) {
-                    float dTouch = length(vec2(rp.x, yCurve) - tRot);
+                    float diffY = yCurve - tRot.y;
+                    float dTouch = length(vec2(rp.x - tRot.x, diffY));
                     float db = (dTouch - tRad) / 0.11;
                     float wTouch = exp(-db * db) * tActive;
-                    yCurve += sign(yCurve - tRot.y + 0.0001) * wTouch * 0.032;
+                    float bow = diffY * inversesqrt(diffY * diffY + 0.0064);
+                    yCurve += bow * wTouch * 0.028;
                     touchBoost = wTouch;
                 }
 
