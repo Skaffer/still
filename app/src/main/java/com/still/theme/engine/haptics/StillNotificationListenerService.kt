@@ -1,13 +1,19 @@
 package com.still.theme.engine.haptics
 
 import android.app.Notification
+import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import com.still.theme.core.storage.StillDatabase
 import com.still.theme.core.storage.StillPreferences
+import com.still.theme.launcher.MediaGlanceInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,20 +34,36 @@ class StillNotificationListenerService : NotificationListenerService() {
     private lateinit var player: HapticPreviewPlayer
     private lateinit var audioManager: AudioManager
     private var lastTriggerMs = 0L
+    private var mediaSessionManager: MediaSessionManager? = null
+    private var activeController: MediaController? = null
+    private val mediaCallback = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) = refreshActiveMedia()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = refreshActiveMedia()
+    }
+    private val sessionsChangedListener = MediaSessionManager.OnActiveSessionsChangedListener {
+        refreshActiveMedia()
+    }
 
     override fun onCreate() {
         super.onCreate()
         player = HapticPreviewPlayer(this)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        mediaSessionManager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
         refreshUnreadPackages()
+        runCatching {
+            val cn = ComponentName(this, StillNotificationListenerService::class.java)
+            mediaSessionManager?.addOnActiveSessionsChangedListener(sessionsChangedListener, cn)
+        }
+        refreshActiveMedia()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         refreshUnreadPackages()
+        refreshActiveMedia()
         val pkg = sbn.packageName
         if (pkg == packageName) return
         val notif = sbn.notification ?: return
@@ -69,6 +91,37 @@ class StillNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         refreshUnreadPackages()
+        refreshActiveMedia()
+    }
+
+    private fun refreshActiveMedia() {
+        runCatching {
+            val cn = ComponentName(this, StillNotificationListenerService::class.java)
+            val controllers = mediaSessionManager?.getActiveSessions(cn).orEmpty()
+            val best = controllers.firstOrNull {
+                it.playbackState?.state == PlaybackState.STATE_PLAYING
+            } ?: controllers.firstOrNull()
+
+            if (activeController?.sessionToken != best?.sessionToken) {
+                runCatching { activeController?.unregisterCallback(mediaCallback) }
+                activeController = best
+                runCatching { best?.registerCallback(mediaCallback) }
+            }
+
+            if (best == null) {
+                _activeMedia.value = null
+                return
+            }
+            val meta = best.metadata
+            val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
+            val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST)?.trim().orEmpty()
+            val playing = best.playbackState?.state == PlaybackState.STATE_PLAYING
+            _activeMedia.value = if (title.isNotBlank() && playing) {
+                MediaGlanceInfo(title = title, artist = artist, packageName = best.packageName, isPlaying = true)
+            } else {
+                null
+            }
+        }
     }
 
     private fun refreshUnreadPackages() {
@@ -89,6 +142,8 @@ class StillNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        runCatching { activeController?.unregisterCallback(mediaCallback) }
+        runCatching { mediaSessionManager?.removeOnActiveSessionsChangedListener(sessionsChangedListener) }
         scope.cancel()
         super.onDestroy()
     }
@@ -97,6 +152,9 @@ class StillNotificationListenerService : NotificationListenerService() {
         private const val DEBOUNCE_MS = 1200L
         private val _unreadPackages = MutableStateFlow<Set<String>>(emptySet())
         val unreadPackages: StateFlow<Set<String>> = _unreadPackages.asStateFlow()
+
+        private val _activeMedia = MutableStateFlow<MediaGlanceInfo?>(null)
+        val activeMedia: StateFlow<MediaGlanceInfo?> = _activeMedia.asStateFlow()
 
         fun isPermissionGranted(context: Context): Boolean =
             NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

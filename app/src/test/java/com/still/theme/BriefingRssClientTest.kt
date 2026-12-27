@@ -1,6 +1,8 @@
 package com.still.theme
 
 import com.still.theme.launcher.BriefingRssClient
+import com.still.theme.launcher.WeatherGlanceClient
+import com.still.theme.launcher.WeatherResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,5 +37,15 @@ class BriefingRssClientTest {
         assertEquals("15M", BriefingRssClient.relativeTimeLabel(now - 15 * 60_000L, now))
         assertEquals("3H", BriefingRssClient.relativeTimeLabel(now - 3 * 3_600_000L, now))
         assertEquals("2D", BriefingRssClient.relativeTimeLabel(now - 2 * 86_400_000L, now))
+    }
+
+    @Test
+    fun weatherFormattingAndWmoLabels() {
+        val sample = WeatherResult(tempC = 1.4, conditionLabel = WeatherGlanceClient.wmoCodeToLabel(2), lat = 0.0, lon = 0.0, cityLabel = "Toronto")
+        assertEquals("1°C", sample.formatTemp(useFahrenheit = false))
+        assertEquals("35°F", sample.formatTemp(useFahrenheit = true))
+        assertEquals("Clear", WeatherGlanceClient.wmoCodeToLabel(0))
+        assertEquals("Snow", WeatherGlanceClient.wmoCodeToLabel(71))
+        assertEquals("Partly Cloudy", sample.conditionLabel)
     }
 }

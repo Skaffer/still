@@ -41,6 +41,18 @@ data class StillSettingsSnapshot(
     val launcherShowMonochromeIcons: Boolean = false,
     val launcherRssFeeds: List<RssFeedSource> = emptyList(),
     val launcherShowSecondsOrAlarm: Boolean = true,
+    val glanceShowWeather: Boolean = true,
+    val glanceShowCalendar: Boolean = true,
+    val glanceShowMedia: Boolean = true,
+    val glanceShowBatteryAlarm: Boolean = true,
+    val glanceUseFahrenheit: Boolean = false,
+    val glanceManualCity: String = "",
+    val glanceWeatherLat: Double? = null,
+    val glanceWeatherLon: Double? = null,
+    val glanceWeatherCityLabel: String = "",
+    val glanceCachedTempText: String = "",
+    val glanceCachedCondition: String = "",
+    val glanceCachedWeatherMs: Long = 0L,
 )
 
 class StillPreferences(private val context: Context) {
@@ -67,6 +79,18 @@ class StillPreferences(private val context: Context) {
         val LAUNCHER_HIDDEN = stringPreferencesKey("launcher_hidden")
         val LAUNCHER_MONO_ICONS = booleanPreferencesKey("launcher_mono_icons")
         val LAUNCHER_RSS_FEEDS = stringPreferencesKey("launcher_rss_feeds")
+        val GLANCE_SHOW_WEATHER = booleanPreferencesKey("glance_show_weather")
+        val GLANCE_SHOW_CALENDAR = booleanPreferencesKey("glance_show_calendar")
+        val GLANCE_SHOW_MEDIA = booleanPreferencesKey("glance_show_media")
+        val GLANCE_SHOW_BATTERY_ALARM = booleanPreferencesKey("glance_show_battery_alarm")
+        val GLANCE_USE_F = booleanPreferencesKey("glance_use_f")
+        val GLANCE_MANUAL_CITY = stringPreferencesKey("glance_manual_city")
+        val GLANCE_LAT = floatPreferencesKey("glance_lat")
+        val GLANCE_LON = floatPreferencesKey("glance_lon")
+        val GLANCE_CITY_LABEL = stringPreferencesKey("glance_city_label")
+        val GLANCE_TEMP_TEXT = stringPreferencesKey("glance_temp_text")
+        val GLANCE_CONDITION = stringPreferencesKey("glance_condition")
+        val GLANCE_WEATHER_MS = longPreferencesKey("glance_weather_ms")
     }
 
     val snapshot: Flow<StillSettingsSnapshot> = context.stillDataStore.data.map { prefs ->
@@ -120,6 +144,18 @@ class StillPreferences(private val context: Context) {
             launcherHiddenApps = hidden,
             launcherShowMonochromeIcons = prefs[Keys.LAUNCHER_MONO_ICONS] ?: false,
             launcherRssFeeds = rssFeeds,
+            glanceShowWeather = prefs[Keys.GLANCE_SHOW_WEATHER] ?: true,
+            glanceShowCalendar = prefs[Keys.GLANCE_SHOW_CALENDAR] ?: true,
+            glanceShowMedia = prefs[Keys.GLANCE_SHOW_MEDIA] ?: true,
+            glanceShowBatteryAlarm = prefs[Keys.GLANCE_SHOW_BATTERY_ALARM] ?: true,
+            glanceUseFahrenheit = prefs[Keys.GLANCE_USE_F] ?: false,
+            glanceManualCity = prefs[Keys.GLANCE_MANUAL_CITY] ?: "",
+            glanceWeatherLat = prefs[Keys.GLANCE_LAT]?.toDouble(),
+            glanceWeatherLon = prefs[Keys.GLANCE_LON]?.toDouble(),
+            glanceWeatherCityLabel = prefs[Keys.GLANCE_CITY_LABEL] ?: "",
+            glanceCachedTempText = prefs[Keys.GLANCE_TEMP_TEXT] ?: "",
+            glanceCachedCondition = prefs[Keys.GLANCE_CONDITION] ?: "",
+            glanceCachedWeatherMs = prefs[Keys.GLANCE_WEATHER_MS] ?: 0L,
         )
     }
 
@@ -217,6 +253,46 @@ class StillPreferences(private val context: Context) {
     suspend fun setLauncherRssFeeds(feeds: List<RssFeedSource>) {
         context.stillDataStore.edit { prefs ->
             prefs[Keys.LAUNCHER_RSS_FEEDS] = json.encodeToString(feeds.distinctBy { it.url })
+        }
+    }
+
+    suspend fun setGlanceShowWeather(enabled: Boolean) {
+        context.stillDataStore.edit { it[Keys.GLANCE_SHOW_WEATHER] = enabled }
+    }
+
+    suspend fun setGlanceShowCalendar(enabled: Boolean) {
+        context.stillDataStore.edit { it[Keys.GLANCE_SHOW_CALENDAR] = enabled }
+    }
+
+    suspend fun setGlanceShowMedia(enabled: Boolean) {
+        context.stillDataStore.edit { it[Keys.GLANCE_SHOW_MEDIA] = enabled }
+    }
+
+    suspend fun setGlanceShowBatteryAlarm(enabled: Boolean) {
+        context.stillDataStore.edit { it[Keys.GLANCE_SHOW_BATTERY_ALARM] = enabled }
+    }
+
+    suspend fun setGlanceUseFahrenheit(enabled: Boolean) {
+        context.stillDataStore.edit { it[Keys.GLANCE_USE_F] = enabled }
+    }
+
+    suspend fun setGlanceLocation(manualCity: String, lat: Double?, lon: Double?, label: String) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.GLANCE_MANUAL_CITY] = manualCity.trim()
+            if (lat != null && lon != null) {
+                prefs[Keys.GLANCE_LAT] = lat.toFloat()
+                prefs[Keys.GLANCE_LON] = lon.toFloat()
+            }
+            prefs[Keys.GLANCE_CITY_LABEL] = label.trim()
+        }
+    }
+
+    suspend fun setGlanceWeatherCache(tempText: String, condition: String, updatedMs: Long, label: String? = null) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.GLANCE_TEMP_TEXT] = tempText
+            prefs[Keys.GLANCE_CONDITION] = condition
+            prefs[Keys.GLANCE_WEATHER_MS] = updatedMs
+            if (!label.isNullOrBlank()) prefs[Keys.GLANCE_CITY_LABEL] = label.trim()
         }
     }
 }

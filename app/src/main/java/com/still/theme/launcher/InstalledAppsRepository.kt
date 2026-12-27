@@ -155,6 +155,60 @@ object InstalledAppsRepository {
     }
 
     /**
+     * Opens Google Gemini directly, falling back gracefully to Voice Assistant / Google app.
+     */
+    fun openGemini(context: Context): Boolean {
+        val candidates = listOf(
+            context.packageManager.getLaunchIntentForPackage("com.google.android.apps.bard"),
+            Intent(Intent.ACTION_VOICE_COMMAND),
+            Intent("android.intent.action.ASSIST"),
+            context.packageManager.getLaunchIntentForPackage("com.google.android.googlequicksearchbox"),
+        ).filterNotNull()
+        for (intent in candidates) {
+            val ok = runCatching {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        return false
+    }
+
+    fun openCalendar(context: Context, eventId: Long? = null) {
+        val opened = if (eventId != null && eventId > 0L) {
+            runCatching {
+                val uri = android.content.ContentUris.withAppendedId(
+                    android.provider.CalendarContract.Events.CONTENT_URI,
+                    eventId,
+                )
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            }.getOrDefault(false)
+        } else false
+        if (!opened) {
+            runCatching {
+                val uri = android.provider.CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build()
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
+    fun openPackage(context: Context, packageName: String) {
+        if (packageName.isBlank()) return
+        runCatching {
+            val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    }
+
+    fun openWeatherSearch(context: Context, cityLabel: String) {
+        val q = if (cityLabel.isNotBlank()) "weather $cityLabel" else "weather"
+        openExternalUrl(context, "https://www.google.com/search?q=${java.net.URLEncoder.encode(q, "UTF-8")}")
+    }
+
+    /**
      * Jumps cleanly into Google Discover / Google app (the Play-Store-compliant alternative
      * to Google's private embedded Discover overlay).
      */

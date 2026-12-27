@@ -1,7 +1,13 @@
 package com.still.theme.launcher
 
+import android.Manifest
 import android.app.WallpaperManager
+import android.content.Context
 import android.content.Intent
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -23,16 +29,25 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Optional minimalist Home Screen (`CATEGORY_HOME`) living inside Still.
- * Renders transparently over Still's Live Wallpaper (zero duplicate GPU cost) and forwards
- * empty-space taps straight to the live wallpaper engine for organic silk/ember/rim-light reactions.
+ * Minimalist Home Screen (`CATEGORY_HOME`) built into Still.
+ * Renders transparently over Still's Live Wallpaper with wallpaper-aware negative-space layouts,
+ * subtle floating tilt parallax, At a Glance (Weather / Calendar / Now Playing), Gemini quick access,
+ * translucent palette-tinted glass overlays, and private RSS Briefing.
  */
-class LauncherActivity : ComponentActivity() {
+class LauncherActivity : ComponentActivity(), SensorEventListener {
     private lateinit var prefs: StillPreferences
+    private var sensorManager: SensorManager? = null
+    private var tiltSensor: Sensor? = null
+
     private val homeSignal = MutableStateFlow(0)
     private val isRefreshingBriefing = MutableStateFlow(false)
     private val articles = MutableStateFlow<List<BriefingArticle>>(emptyList())
     private val briefingError = MutableStateFlow<String?>(null)
+    private val nextEvent = MutableStateFlow<CalendarEventInfo?>(null)
+    private val weatherStatusMessage = MutableStateFlow<String?>(null)
+    private val tiltFlow = MutableStateFlow(0f to 0f)
+    private var smoothTiltX = 0f
+    private var smoothTiltY = 0f
 
     private val settings by lazy {
         prefs.snapshot.stateIn(
@@ -42,30 +57,55 @@ class LauncherActivity : ComponentActivity() {
         )
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val granted = grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            REQ_LOCATION -> {
+                if (granted) {
+                    lifecycleScope.launch { refreshWeather(force = true) }
+                } else {
+                    weatherStatusMessage.value = "Location skipped — enter a city manually"
+                }
+            }
+            REQ_CALENDAR -> {
+                if (granted) {
+                    lifecycleScope.launch { refreshCalendar() }
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = StillPreferences(applicationContext)
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        tiltSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+
         enableEdgeToEdge()
 
-        // Never exit the home screen when pressing Back; route it to close drawer / return to Home.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 homeSignal.value += 1
             }
         })
 
-        // Load cached briefing & installed apps right away
         articles.value = BriefingRssClient.loadCache(applicationContext)
         lifecycleScope.launch {
             val installed = InstalledAppsRepository.refresh(applicationContext)
-            // Seed starter favorites once if user has none configured yet
             val snap = settings.value
             if (snap.launcherFavorites.isEmpty() && installed.isNotEmpty()) {
                 prefs.setLauncherFavorites(InstalledAppsRepository.suggestStarterFavorites(installed))
             }
-            if (snap.launcherRssFeeds.isNotEmpty()) {
-                refreshBriefing()
-            }
+            if (snap.launcherRssFeeds.isNotEmpty()) refreshBriefing()
+            if (snap.glanceShowCalendar) refreshCalendar()
+            if (snap.glanceShowWeather) refreshWeather(force = false)
         }
         InstalledAppsRepository.registerPackageObserver(applicationContext) {
             lifecycleScope.launch { InstalledAppsRepository.refresh(applicationContext) }
@@ -75,9 +115,13 @@ class LauncherActivity : ComponentActivity() {
             val snap by settings.collectAsState()
             val apps by InstalledAppsRepository.apps.collectAsState()
             val unread by StillNotificationListenerService.unreadPackages.collectAsState()
+            val activeMedia by StillNotificationListenerService.activeMedia.collectAsState()
             val briefingList by articles.collectAsState()
             val refreshing by isRefreshingBriefing.collectAsState()
             val feedErr by briefingError.collectAsState()
+            val upcomingEvent by nextEvent.collectAsState()
+            val weatherMsg by weatherStatusMessage.collectAsState()
+            val tilt by tiltFlow.collectAsState()
             val signal by homeSignal.collectAsState()
 
             val palette = MinimalPalettes.byId(snap.activeLiveWallpaper.paletteId)
@@ -92,9 +136,15 @@ class LauncherActivity : ComponentActivity() {
                     settings = snap,
                     installedApps = apps,
                     unreadPackages = unread,
+                    activeMedia = activeMedia,
+                    nextEvent = upcomingEvent,
                     articles = briefingList,
                     isRefreshingBriefing = refreshing,
                     briefingError = feedErr,
+                    weatherStatusMessage = weatherMsg,
+                    tiltOffset = if (snap.activeLiveWallpaper.tiltParallax) tilt else (0f to 0f),
+                    hasLocationPermission = WeatherGlanceClient.hasCoarseLocationPermission(this@LauncherActivity),
+                    hasCalendarPermission = CalendarGlanceProvider.hasPermission(this@LauncherActivity),
                     returnHomeSignal = signal,
                     onForwardWallpaperTap = { x, y ->
                         runCatching {
@@ -111,7 +161,10 @@ class LauncherActivity : ComponentActivity() {
                     },
                     onOpenApp = { app -> InstalledAppsRepository.launchApp(this@LauncherActivity, app) },
                     onOpenAppInfo = { pkg -> InstalledAppsRepository.openAppInfo(this@LauncherActivity, pkg) },
-                    onOpenCamera = { InstalledAppsRepository.openCamera(this@LauncherActivity) },
+                    onOpenGemini = { InstalledAppsRepository.openGemini(this@LauncherActivity) },
+                    onOpenCalendar = { eventId -> InstalledAppsRepository.openCalendar(this@LauncherActivity, eventId) },
+                    onOpenWeather = { InstalledAppsRepository.openWeatherSearch(this@LauncherActivity, settings.value.glanceWeatherCityLabel) },
+                    onOpenMediaApp = { pkg -> InstalledAppsRepository.openPackage(this@LauncherActivity, pkg) },
                     onOpenGoogleDiscover = { InstalledAppsRepository.openGoogleDiscover(this@LauncherActivity) },
                     onOpenExternalUrl = { url -> InstalledAppsRepository.openExternalUrl(this@LauncherActivity, url) },
                     onExpandNotifications = { InstalledAppsRepository.expandNotificationShade(this@LauncherActivity) },
@@ -133,6 +186,12 @@ class LauncherActivity : ComponentActivity() {
                     onOpenDefaultHomeSettings = {
                         InstalledAppsRepository.openDefaultHomeSettings(this@LauncherActivity)
                     },
+                    onRequestLocationPermission = {
+                        requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
+                    },
+                    onRequestCalendarPermission = {
+                        requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CALENDAR)
+                    },
                     onToggleFavorite = { pkg ->
                         lifecycleScope.launch {
                             val current = settings.value.launcherFavorites.toMutableList()
@@ -147,14 +206,60 @@ class LauncherActivity : ComponentActivity() {
                                 current.remove(pkg)
                             } else {
                                 current.add(pkg)
-                                val favs = settings.value.launcherFavorites.filterNot { it == pkg }
-                                prefs.setLauncherFavorites(favs)
+                                prefs.setLauncherFavorites(settings.value.launcherFavorites.filterNot { it == pkg })
                             }
                             prefs.setLauncherHiddenApps(current)
                         }
                     },
                     onToggleMonochromeIcons = { enabled ->
                         lifecycleScope.launch { prefs.setLauncherShowMonochromeIcons(enabled) }
+                    },
+                    onToggleGlanceWeather = { enabled ->
+                        lifecycleScope.launch {
+                            prefs.setGlanceShowWeather(enabled)
+                            if (enabled) refreshWeather(force = true)
+                        }
+                    },
+                    onToggleGlanceCalendar = { enabled ->
+                        lifecycleScope.launch {
+                            prefs.setGlanceShowCalendar(enabled)
+                            if (enabled) {
+                                if (CalendarGlanceProvider.hasPermission(this@LauncherActivity)) {
+                                    refreshCalendar()
+                                } else {
+                                    requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQ_CALENDAR)
+                                }
+                            } else {
+                                nextEvent.value = null
+                            }
+                        }
+                    },
+                    onToggleGlanceMedia = { enabled ->
+                        lifecycleScope.launch { prefs.setGlanceShowMedia(enabled) }
+                    },
+                    onToggleGlanceBatteryAlarm = { enabled ->
+                        lifecycleScope.launch { prefs.setGlanceShowBatteryAlarm(enabled) }
+                    },
+                    onToggleUseFahrenheit = { useF ->
+                        lifecycleScope.launch {
+                            prefs.setGlanceUseFahrenheit(useF)
+                            refreshWeather(force = true)
+                        }
+                    },
+                    onSetManualCity = { city ->
+                        lifecycleScope.launch {
+                            if (city.isBlank()) return@launch
+                            weatherStatusMessage.value = "Looking up $city…"
+                            WeatherGlanceClient.geocodeCity(city)
+                                .onSuccess { (lat, lon, label) ->
+                                    prefs.setGlanceLocation(manualCity = city, lat = lat, lon = lon, label = label)
+                                    weatherStatusMessage.value = "Updated to $label"
+                                    refreshWeather(force = true)
+                                }
+                                .onFailure {
+                                    weatherStatusMessage.value = it.message ?: "City not found"
+                                }
+                        }
                     },
                     onAddRssFeed = { rawUrl, rawTitle ->
                         lifecycleScope.launch {
@@ -187,15 +292,64 @@ class LauncherActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        tiltSensor?.let { sensor ->
+            sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
+        }
         lifecycleScope.launch {
             InstalledAppsRepository.refresh(applicationContext)
+            if (settings.value.glanceShowCalendar) refreshCalendar()
+            if (settings.value.glanceShowWeather) refreshWeather(force = false)
         }
     }
 
+    override fun onPause() {
+        sensorManager?.unregisterListener(this)
+        super.onPause()
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (event == null || event.values.size < 2) return
+        val targetX = (event.values[0] / 9.81f).coerceIn(-1f, 1f)
+        val targetY = ((event.values[1] - 4.5f) / 9.81f).coerceIn(-1f, 1f)
+        smoothTiltX += (targetX - smoothTiltX) * 0.12f
+        smoothTiltY += (targetY - smoothTiltY) * 0.12f
+        tiltFlow.value = smoothTiltX to smoothTiltY
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Pressing Home returns cleanly to Page 1 (Home) and closes drawer/sheets.
         homeSignal.value += 1
+    }
+
+    private suspend fun refreshCalendar() {
+        nextEvent.value = CalendarGlanceProvider.nextUpcomingEvent(applicationContext)
+    }
+
+    private suspend fun refreshWeather(force: Boolean) {
+        val snap = settings.value
+        val now = System.currentTimeMillis()
+        val cacheAgeMs = now - snap.glanceCachedWeatherMs
+        if (!force && snap.glanceCachedTempText.isNotBlank() && cacheAgeMs in 0L..(30 * 60_000L)) {
+            return
+        }
+        val coords: Pair<Double, Double>? = WeatherGlanceClient.getLastCoarseLocation(applicationContext)
+            ?: if (snap.glanceWeatherLat != null && snap.glanceWeatherLon != null) {
+                snap.glanceWeatherLat to snap.glanceWeatherLon
+            } else {
+                null
+            }
+        if (coords == null) return
+        WeatherGlanceClient.fetchCurrentWeather(coords.first, coords.second, snap.glanceWeatherCityLabel)
+            .onSuccess { res ->
+                prefs.setGlanceWeatherCache(
+                    tempText = res.formatTemp(snap.glanceUseFahrenheit),
+                    condition = res.conditionLabel,
+                    updatedMs = System.currentTimeMillis(),
+                )
+                weatherStatusMessage.value = null
+            }
     }
 
     private suspend fun refreshBriefing(overrideFeeds: List<RssFeedSource>? = null) {
@@ -211,5 +365,10 @@ class LauncherActivity : ComponentActivity() {
             .onSuccess { articles.value = it }
             .onFailure { briefingError.value = it.message ?: "Could not refresh feeds" }
         isRefreshingBriefing.value = false
+    }
+
+    companion object {
+        private const val REQ_LOCATION = 401
+        private const val REQ_CALENDAR = 402
     }
 }
