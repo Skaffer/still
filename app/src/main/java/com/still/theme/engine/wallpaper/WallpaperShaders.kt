@@ -41,6 +41,7 @@ object WallpaperShaders {
         uniform vec3 uAccent;
 
         float hash21(vec2 p) {
+            p = mod(p, 289.0);
             p = fract(p * vec2(123.34, 456.21));
             p += dot(p, p + 45.32);
             return fract(p.x * p.y);
@@ -350,12 +351,13 @@ object WallpaperShaders {
     private val CREST_HORIZON_BODY = """
         void main() {
             vec2 p = vUv;
+            float aspect = uResolution.x / max(uResolution.y, 1.0);
             float px = 1.0 / max(uResolution.y, 1.0);
             float horizon = mix(0.24, 0.52, uScale);
             float ridgeCount = mix(3.0, 6.0, uComplexity);
             float mistSoft = mix(0.05, 0.18, uSoftness);
             float driftSpeed = mix(0.006, 0.032, uMotion);
-            float s = uSeed * 0.13;
+            float s = mod(uSeed, 997.0) * 0.173;
 
             vec3 sky = mix(uPrimary, uBg, smoothstep(horizon - 0.10, 0.98, p.y));
             float hg = (p.y - (horizon + 0.07)) / 0.26;
@@ -363,6 +365,7 @@ object WallpaperShaders {
             vec3 col = sky;
 
             float rimW = mix(1.0, 2.6, uSoftness) * px;
+            float halfW = max(rimW * 0.5, px * 0.65);
 
             for (int i = 0; i < 6; i++) {
                 float fi = float(i);
@@ -376,12 +379,36 @@ object WallpaperShaders {
                 float pyS = p.y + shiftY;
 
                 float speed = uTime * driftSpeed * (0.6 + norm * 0.9);
-                float xFreq = mix(1.35, 2.35, norm);
-                float amp = mix(0.055, 0.088, 1.0 - norm * 0.25);
+                float amp = mix(0.052, 0.088, 1.0 - norm * 0.22);
+
+                // Smooth C-infinity multi-harmonic ridge profile (zero grid seams on any GPU)
+                float f1 = mix(4.1, 6.8, norm);
+                float f2 = f1 * 1.93;
+                float f3 = f1 * 3.17;
+                float f4 = f1 * 5.03;
+
+                float ph1 = s + fi * 1.91 + speed * 3.2;
+                float ph2 = -s * 0.73 + fi * 2.67 - speed * 1.9;
+                float ph3 = s * 1.29 + fi * 4.13 + speed * 1.1;
+                float ph4 = -s * 0.51 + fi * 3.37 + speed * 0.6;
+
+                float a1 = amp * 0.54;
+                float a2 = amp * 0.28;
+                float a3 = amp * 0.13;
+                float a4 = amp * 0.05;
 
                 float ridgeH = baseH
-                    + sin(pxS * xFreq * 3.14159 + s + fi * 1.9 + speed * 4.0) * amp * 0.55
-                    + (fbm(vec2(pxS * (1.2 + norm * 0.75) + s + speed, fi * 2.7)) - 0.5) * amp * 0.85;
+                    + sin(pxS * f1 + ph1) * a1
+                    + sin(pxS * f2 + ph2) * a2
+                    + cos(pxS * f3 + ph3) * a3
+                    + sin(pxS * f4 + ph4) * a4;
+
+                // Analytic derivative for true uniform perpendicular hairline width on all slopes
+                float dRidgeDx = cos(pxS * f1 + ph1) * (a1 * f1)
+                    + cos(pxS * f2 + ph2) * (a2 * f2)
+                    - sin(pxS * f3 + ph3) * (a3 * f3)
+                    + cos(pxS * f4 + ph4) * (a4 * f4);
+                float slopeScreen = dRidgeDx / max(aspect, 0.001);
 
                 // Grounded ridge fill with gentle mist feather
                 float edgeFeather = mix(mistSoft * 0.42, mistSoft * 0.10, norm);
@@ -394,15 +421,16 @@ object WallpaperShaders {
                 vec3 groundedColor = mix(ridgeTone, uBg, smoothstep(0.15, 0.95, depth) * 0.72);
                 col = mix(col, groundedColor, mask * mix(0.68, 0.98, norm));
 
-                // Signature razor-thin luminous rim-light tracing the crest silhouette!
+                // Signature razor-thin luminous rim-light tracing the crest silhouette
                 float distCrest = abs(pyS - ridgeH);
                 if (distCrest < mistSoft * 1.5) {
+                    float perpDist = distCrest * inversesqrt(1.0 + slopeScreen * slopeScreen);
                     float shimmerPhase = fract(pxS * 0.75 - uTime * (0.08 + norm * 0.06) + fi * 0.21 + s);
                     float sp = (shimmerPhase - 0.5) / 0.24;
                     float shimmer = 0.45 + 0.55 * exp(-sp * sp);
 
-                    float rimCore = 1.0 - smoothstep(rimW * 0.45 - px, rimW * 0.45 + px, distCrest);
-                    float rimGlow = exp(-distCrest / mix(0.008, 0.032, uSoftness)) * (0.14 + norm * 0.24) * shimmer;
+                    float rimCore = 1.0 - smoothstep(halfW - px * 0.75, halfW + px * 0.75, perpDist);
+                    float rimGlow = exp(-perpDist / mix(0.008, 0.032, uSoftness)) * (0.14 + norm * 0.24) * shimmer;
 
                     vec3 rimCol = mix(uSecondary, uAccent, 0.45 + norm * 0.55);
                     col = mix(col, rimCol, rimGlow * (0.35 + uSoftness * 0.55));
