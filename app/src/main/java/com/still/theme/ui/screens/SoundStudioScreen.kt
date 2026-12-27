@@ -211,7 +211,7 @@ fun SoundStudioScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Embed Synced Haptics", style = MaterialTheme.typography.titleMedium, color = c.ink)
                         Text(
-                            "Embeds an ANDROID_HAPTIC channel inside exported OGG tones.",
+                            "Embeds haptic channel when supported; otherwise saves clean stereo.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = c.inkMuted,
                         )

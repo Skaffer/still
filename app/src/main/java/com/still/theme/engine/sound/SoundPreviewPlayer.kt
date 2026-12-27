@@ -71,13 +71,21 @@ class SoundPreviewPlayer {
     fun stop() {
         progressJob?.cancel()
         progressJob = null
-        runCatching {
-            track?.pause()
-            track?.flush()
-            track?.release()
-        }
+        val old = track
         track = null
         _isPlaying.value = false
         _progress.value = 0f
+        if (old != null) {
+            // Mute softly before tearing down AudioTrack so rapid switching never pops/crackles
+            runCatching { old.setVolume(0f) }
+            scope.launch {
+                delay(24L)
+                runCatching {
+                    old.pause()
+                    old.flush()
+                    old.release()
+                }
+            }
+        }
     }
 }
