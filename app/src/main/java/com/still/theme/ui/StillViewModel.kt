@@ -38,6 +38,7 @@ import com.still.theme.platform.DownloadState
 import com.still.theme.platform.SoundApplyResult
 import com.still.theme.platform.SoundApplier
 import com.still.theme.platform.StillLiveWallpaperService
+import com.still.theme.platform.StillWidgetUpdater
 import com.still.theme.platform.UpdateCheckResult
 import com.still.theme.platform.UpdateInfo
 import com.still.theme.platform.UpdateManager
@@ -341,6 +342,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             val snap = settings.value
             val phase = StillLiveWallpaperService.computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
             prefs.setActiveLiveWallpaper(_activePack.value.wallpaper)
+            StillWidgetUpdater.refreshAll(context, _activePack.value.wallpaper)
             WallpaperApplier.applyStatic(context, _activePack.value.wallpaper, target, phase)
                 .onSuccess { _messages.tryEmit("Applied to ${target.displayName}") }
                 .onFailure { _messages.tryEmit("Wallpaper error: ${it.message}") }
@@ -350,6 +352,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
 
     fun applyLiveWallpaper() {
         viewModelScope.launch {
+            StillWidgetUpdater.refreshAll(context, _activePack.value.wallpaper)
             WallpaperApplier.applyLive(context, _activePack.value.wallpaper)
                 .onFailure { _messages.tryEmit("Live wallpaper unavailable: ${it.message}") }
         }

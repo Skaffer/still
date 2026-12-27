@@ -81,6 +81,31 @@
             android:name=".platform.PackageInstallerReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".platform.StillClockWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_clock_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_still_clock_info" />
+        </receiver>
+
+        <receiver
+            android:name=".platform.StillShuffleWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_shuffle_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.still.theme.ACTION_WIDGET_SHUFFLE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_still_shuffle_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

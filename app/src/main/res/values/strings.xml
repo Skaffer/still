@@ -7,4 +7,8 @@
     <string name="update_channel_name">App Updates</string>
     <string name="update_channel_description">Notifications when a new version of Still is available on GitHub Releases.</string>
     <string name="dream_label">Still Ambient</string>
+    <string name="widget_clock_label">Still Clock</string>
+    <string name="widget_clock_desc">Razor-thin monochrome clock and date styled to match your active Still palette.</string>
+    <string name="widget_shuffle_label">Still Shuffle</string>
+    <string name="widget_shuffle_desc">One-tap wallpaper variation shuffle matching your active Still mood.</string>
 </resources>
