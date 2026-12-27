@@ -23,8 +23,8 @@ android {
         applicationId = "com.still.theme.watchface"
         minSdk = 33
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.9.0"
+        versionCode = 19
+        versionName = "1.0.0"
     }
 
     val releaseKeystorePath = resolveSecret("STILL_KEYSTORE_PATH")

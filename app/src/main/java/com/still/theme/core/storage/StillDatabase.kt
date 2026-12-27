@@ -114,7 +114,7 @@ interface AppHapticRuleDao {
 
 @Database(
     entities = [ThemePackEntity::class, AppHapticRuleEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class StillDatabase : RoomDatabase() {

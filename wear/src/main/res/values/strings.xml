@@ -5,10 +5,10 @@
 
     <string name="cfg_background">Background</string>
     <string name="bg_amber">Phoenix Amber</string>
-    <string name="bg_obsidian">Phoenix Obsidian</string>
     <string name="bg_cobalt">Phoenix Cobalt</string>
-    <string name="bg_circuit">Circuit Trace</string>
-    <string name="bg_horizon">Horizon Mist</string>
+    <string name="bg_ribbons">Luminous Ribbons</string>
+    <string name="bg_corona">Solar Corona</string>
+    <string name="bg_horizon">Crest Horizon</string>
     <string name="bg_black">Pure Black</string>
 
     <string name="cfg_clock_style">Clock Style</string>

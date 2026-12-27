@@ -5,6 +5,7 @@ import com.still.theme.core.model.CohesiveThemeGenerator
 import com.still.theme.core.model.HapticEvent
 import com.still.theme.core.model.HapticSpec
 import com.still.theme.core.model.HapticStyle
+import com.still.theme.core.model.MinimalPalettes
 import com.still.theme.core.model.SoundMode
 import com.still.theme.core.model.SoundSpec
 import com.still.theme.core.model.SoundTimbre
@@ -20,7 +21,9 @@ class SeedCodecTest {
 
     @Test
     fun roundTripAllWallpaperStylesAndTimbres() {
-        for ((idx, style) in WallpaperStyle.entries.withIndex()) {
+        val count = maxOf(WallpaperStyle.entries.size, SoundTimbre.entries.size)
+        for (idx in 0 until count) {
+            val style = WallpaperStyle.entries[idx % WallpaperStyle.entries.size]
             val timbre = SoundTimbre.entries[idx % SoundTimbre.entries.size]
             val hStyle = HapticStyle.entries[idx % HapticStyle.entries.size]
 
@@ -30,7 +33,7 @@ class SeedCodecTest {
                 createdAt = 1000L,
                 wallpaper = WallpaperSpec(
                     style = style,
-                    paletteId = idx % 14,
+                    paletteId = idx % MinimalPalettes.ALL.size,
                     accentShift = -0.35f + idx * 0.1f,
                     scale = 0.25f + idx * 0.08f,
                     complexity = 0.75f - idx * 0.06f,

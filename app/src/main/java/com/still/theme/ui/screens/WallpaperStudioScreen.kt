@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.OpenInFull
@@ -30,6 +31,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +74,8 @@ fun WallpaperStudioScreen(
     val phoneAspectRatio = (dm.widthPixels.toFloat() / dm.heightPixels.coerceAtLeast(1).toFloat()).coerceIn(0.38f, 0.7f)
     var showTargetSheet by remember { mutableStateOf(false) }
     var showFullscreenPreview by remember { mutableStateOf(false) }
+    val isLiveActive by viewModel.isLiveWallpaperActive.collectAsState()
+    val canRevert by viewModel.canRevertWallpaper.collectAsState()
 
     val effectivePhase = StillLiveWallpaperService.computeEffectiveDayPhase(refreshSchedule, dayPhase)
     val swatches = remember(spec.paletteId, spec.accentShift, effectivePhase) {
@@ -142,24 +146,59 @@ fun WallpaperStudioScreen(
                             maxLines = 1,
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(c.surfaceElevated)
-                            .border(1.dp, c.hairline, CircleShape)
-                            .clickable { viewModel.randomizeWallpaperSeed() }
-                            .padding(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Casino,
-                            contentDescription = "Randomize Seed",
-                            tint = c.ink,
-                            modifier = Modifier.size(16.dp),
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (canRevert) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(c.surfaceElevated)
+                                    .border(1.dp, c.hairline, CircleShape)
+                                    .clickable { viewModel.revertWallpaper() }
+                                    .padding(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.Undo,
+                                    contentDescription = "Revert to saved",
+                                    tint = c.ink,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(c.surfaceElevated)
+                                .border(1.dp, c.hairline, CircleShape)
+                                .clickable { viewModel.randomizeWallpaperSeed() }
+                                .padding(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Casino,
+                                contentDescription = "Randomize Seed",
+                                tint = c.ink,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
 
-                MaterialYouSwatches(swatches = swatches)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MaterialYouSwatches(swatches = swatches)
+                    if (isLiveActive) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(c.positive.copy(alpha = 0.14f))
+                                .border(1.dp, c.positive.copy(alpha = 0.4f), RoundedCornerShape(100.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text("LIVE", style = MaterialTheme.typography.labelSmall, color = c.positive)
+                        }
+                    }
+                }
 
                 MonochromeButton(
                     text = "Set Static",
@@ -168,7 +207,7 @@ fun WallpaperStudioScreen(
                     loading = isBusy,
                 )
                 MonochromeButton(
-                    text = "Set Live",
+                    text = if (isLiveActive) "Save Live Snapshot" else "Set Live",
                     onClick = { viewModel.applyLiveWallpaper() },
                     modifier = Modifier.fillMaxWidth().height(40.dp),
                     outlined = true,

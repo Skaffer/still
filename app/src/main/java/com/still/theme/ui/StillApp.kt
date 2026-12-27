@@ -161,9 +161,6 @@ fun StillApp(viewModel: StillViewModel) {
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    BottomTabItem(StudioTab.PACKS, Icons.Outlined.AutoAwesome, selectedTab == StudioTab.PACKS) {
-                        viewModel.selectTab(StudioTab.PACKS)
-                    }
                     BottomTabItem(StudioTab.WALLPAPER, Icons.Outlined.Wallpaper, selectedTab == StudioTab.WALLPAPER) {
                         viewModel.selectTab(StudioTab.WALLPAPER)
                     }
@@ -175,6 +172,9 @@ fun StillApp(viewModel: StillViewModel) {
                     }
                     BottomTabItem(StudioTab.WATCH, Icons.Outlined.Watch, selectedTab == StudioTab.WATCH) {
                         viewModel.selectTab(StudioTab.WATCH)
+                    }
+                    BottomTabItem(StudioTab.PACKS, Icons.Outlined.AutoAwesome, selectedTab == StudioTab.PACKS) {
+                        viewModel.selectTab(StudioTab.PACKS)
                     }
                 }
             }

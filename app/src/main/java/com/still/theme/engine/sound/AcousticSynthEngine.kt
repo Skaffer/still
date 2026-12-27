@@ -18,34 +18,34 @@ import kotlin.math.tanh
 import kotlin.random.Random
 
 /**
- * Crisp Modern UI (iOS / Nothing OS) procedural DSP engine.
- * - Safe studio register (C4..G5 fundamental, hard-capped < 1,250 Hz so tones never squeal).
- * - True phase-integrated oscillators (zero chirp/aliasing artifacts on pitch glides).
- * - 2-pole Butterworth biquad low-pass filter (smooth silky tone shaping).
- * - Clean feedforward stereo micro-reflection diffuser (zero feedback comb-filter ringing).
+ * Studio-grade glossy stereo procedural DSP engine.
+ * - Dual micro-detuned L/R oscillators (±3.5 cents) for wide, expensive flagship bloom.
+ * - Delicate 2ms onset transient shimmer (the acoustic secret behind flagship Pixel/iOS chimes).
+ * - Safe studio pitch range (C4..G5 fundamental, hard-capped < 1,240 Hz — zero squeal).
+ * - 180 Hz clarity high-pass + 2-pole Butterworth low-pass + clean 4-tap feedforward stereo diffuser.
  */
 object AcousticSynthEngine {
     const val SAMPLE_RATE = 48_000
     private const val TWO_PI = 2.0 * PI
     private const val MAX_FUNDAMENTAL_HZ = 1_240.0
+    private const val DETUNE_RATIO = 1.00202 // ~ +3.5 cents stereo width
 
     fun generate(spec: SoundSpec): GeneratedAudio {
         val motif = CuratedMotifs.resolve(spec.mode, spec.motifId)
-        val speedFactor = 1.32f - spec.speedDecay.coerceIn(0f, 1f) * 0.56f // 1.32x slower .. 0.76x faster
+        val speedFactor = 1.28f - spec.speedDecay.coerceIn(0f, 1f) * 0.52f
         val beatSec = motif.baseBeatSec * speedFactor
 
-        // Safe studio register: C4 (60) .. G5 (79) — pleasant & crystalline on tiny phone speakers
         val baseMidi = when (spec.mode) {
-            SoundMode.NOTIFICATION -> 60f + spec.pitch.coerceIn(0f, 1f) * 14f // C4..D5 (+motif stays <= ~1.1kHz)
-            SoundMode.RINGTONE -> 60f + spec.pitch.coerceIn(0f, 1f) * 12f     // C4..C5
+            SoundMode.NOTIFICATION -> 60f + spec.pitch.coerceIn(0f, 1f) * 14f // C4..D5
+            SoundMode.RINGTONE -> 59f + spec.pitch.coerceIn(0f, 1f) * 12f     // B3..B4
             SoundMode.ALARM -> 57f + spec.pitch.coerceIn(0f, 1f) * 10f        // A3..G4
         }
 
         val phraseBeats = motif.notes.maxOf { it.beatOffset + it.durationBeats }
         val durationSec = when (spec.mode) {
-            SoundMode.NOTIFICATION -> (phraseBeats * beatSec + 0.14f + spec.space * 0.18f).coerceIn(0.18f, 0.85f)
-            SoundMode.RINGTONE -> ((phraseBeats + motif.loopGapBeats) * beatSec * 2.0f).coerceIn(2.6f, 6.2f)
-            SoundMode.ALARM -> 12.5f
+            SoundMode.NOTIFICATION -> (phraseBeats * beatSec + 0.16f + spec.space * 0.22f).coerceIn(0.22f, 0.95f)
+            SoundMode.RINGTONE -> ((phraseBeats + motif.loopGapBeats) * beatSec * 2.0f).coerceIn(3.8f, 8.2f)
+            SoundMode.ALARM -> 13.5f
         }
 
         val frameCount = (durationSec * SAMPLE_RATE).roundToInt().coerceAtLeast(SAMPLE_RATE / 6)
@@ -59,9 +59,9 @@ object AcousticSynthEngine {
                 val startOffset = 0.010f
                 for (note in motif.notes) {
                     val startSec = startOffset + note.beatOffset * beatSec
-                    val decaySec = (note.durationBeats * beatSec).coerceAtLeast(0.055f)
+                    val decaySec = (note.durationBeats * beatSec * 1.15f).coerceAtLeast(0.075f)
                     val freq = safeFreq(baseMidi + note.semitone)
-                    renderTone(spec.timbre, freq, startSec, decaySec, note.velocity, note.pan, spec.warmth, rng, left, right)
+                    renderStereoVoice(spec.timbre, freq, startSec, decaySec, note.velocity, note.pan, spec.warmth, rng, left, right)
                     onsets += NoteOnset(
                         timeMs = (startSec * 1000f).roundToInt(),
                         velocity = note.velocity,
@@ -72,14 +72,14 @@ object AcousticSynthEngine {
             }
             SoundMode.RINGTONE -> {
                 val cycleSec = (phraseBeats + motif.loopGapBeats) * beatSec
-                var cursorSec = 0.02f
-                while (cursorSec < durationSec - 0.15f) {
+                var cursorSec = 0.025f
+                while (cursorSec < durationSec - 0.18f) {
                     for (note in motif.notes) {
                         val startSec = cursorSec + note.beatOffset * beatSec
-                        if (startSec >= durationSec - 0.08f) continue
-                        val decaySec = (note.durationBeats * beatSec).coerceAtLeast(0.055f)
+                        if (startSec >= durationSec - 0.09f) continue
+                        val decaySec = (note.durationBeats * beatSec * 1.25f).coerceAtLeast(0.08f)
                         val freq = safeFreq(baseMidi + note.semitone)
-                        renderTone(spec.timbre, freq, startSec, decaySec, note.velocity, note.pan, spec.warmth, rng, left, right)
+                        renderStereoVoice(spec.timbre, freq, startSec, decaySec, note.velocity, note.pan, spec.warmth, rng, left, right)
                         onsets += NoteOnset(
                             timeMs = (startSec * 1000f).roundToInt(),
                             velocity = note.velocity,
@@ -91,17 +91,17 @@ object AcousticSynthEngine {
                 }
             }
             SoundMode.ALARM -> {
-                val cycleSec = ((phraseBeats + motif.loopGapBeats) * beatSec).coerceAtLeast(1.8f)
+                val cycleSec = ((phraseBeats + motif.loopGapBeats) * beatSec).coerceAtLeast(2.0f)
                 var cursorSec = 0.08f
-                while (cursorSec < durationSec - 0.5f) {
+                while (cursorSec < durationSec - 0.55f) {
                     val progress = (cursorSec / durationSec).coerceIn(0f, 1f)
-                    val swell = 0.22f + 0.78f * progress.pow(1.3f)
+                    val swell = 0.24f + 0.76f * progress.pow(1.25f)
                     for (note in motif.notes) {
                         val startSec = cursorSec + note.beatOffset * beatSec
-                        if (startSec >= durationSec - 0.18f) continue
-                        val decaySec = (note.durationBeats * beatSec * 1.15f).coerceAtLeast(0.08f)
+                        if (startSec >= durationSec - 0.20f) continue
+                        val decaySec = (note.durationBeats * beatSec * 1.35f).coerceAtLeast(0.10f)
                         val freq = safeFreq(baseMidi + note.semitone)
-                        renderTone(spec.timbre, freq, startSec, decaySec, note.velocity * swell, note.pan, spec.warmth, rng, left, right)
+                        renderStereoVoice(spec.timbre, freq, startSec, decaySec, note.velocity * swell, note.pan, spec.warmth, rng, left, right)
                         onsets += NoteOnset(
                             timeMs = (startSec * 1000f).roundToInt(),
                             velocity = note.velocity * swell,
@@ -109,42 +109,56 @@ object AcousticSynthEngine {
                             frequencyHz = freq.toFloat(),
                         )
                     }
-                    cursorSec += cycleSec * (1.0f - progress * 0.18f)
+                    cursorSec += cycleSec * (1.0f - progress * 0.16f)
                 }
             }
         }
 
-        // Clean 2-pole Butterworth biquad low-pass filter (smoothly sculpts warmth, zero resonance spike)
-        val cutoffHz = 1150.0 + (1.0 - spec.warmth.coerceIn(0f, 1f)) * 3100.0
+        // Remove sub-bass mud below 180 Hz so phone speakers sound crisp and expensive
+        applyHighPass(left, 180.0)
+        applyHighPass(right, 180.0)
+
+        // Smooth 2-pole Butterworth low-pass sculpted by Warmth slider
+        val cutoffHz = 1250.0 + (1.0 - spec.warmth.coerceIn(0f, 1f)) * 3400.0
         applyBiquadLowPass(left, cutoffHz)
         applyBiquadLowPass(right, cutoffHz)
 
-        // Clean FEEDFORWARD stereo micro-reflection diffuser (separate output — zero feedback ringing!)
-        val spaceAmt = spec.space.coerceIn(0f, 1f) * if (spec.mode == SoundMode.NOTIFICATION) 0.22f else 0.28f
+        // Clean 4-tap FEEDFORWARD velvet stereo room diffuser (zero comb-filter feedback!)
+        val spaceAmt = spec.space.coerceIn(0f, 1f) * if (spec.mode == SoundMode.NOTIFICATION) 0.30f else 0.36f
         if (spaceAmt > 0.005f) {
             val outL = left.copyOf()
             val outR = right.copyOf()
             val taps = intArrayOf(
-                (SAMPLE_RATE * 0.017).toInt(),
-                (SAMPLE_RATE * 0.031).toInt(),
-                (SAMPLE_RATE * 0.053).toInt(),
+                (SAMPLE_RATE * 0.019).toInt(),
+                (SAMPLE_RATE * 0.037).toInt(),
+                (SAMPLE_RATE * 0.061).toInt(),
+                (SAMPLE_RATE * 0.097).toInt(),
             )
-            val gains = floatArrayOf(0.45f, 0.28f, 0.16f)
+            val gains = floatArrayOf(0.46f, 0.32f, 0.20f, 0.12f)
             for (k in taps.indices) {
                 val d = taps[k]
                 val g = gains[k] * spaceAmt
+                val cross = (k % 2 == 0)
                 for (i in d until frameCount) {
-                    outL[i] += right[i - d] * g
-                    outR[i] += left[i - d] * g
+                    if (cross) {
+                        outL[i] += right[i - d] * g
+                        outR[i] += left[i - d] * g
+                    } else {
+                        outL[i] += left[i - d] * g
+                        outR[i] += right[i - d] * g
+                    }
                 }
             }
+            // Gently warm the diffused tail
+            applyBiquadLowPass(outL, cutoffHz * 0.92)
+            applyBiquadLowPass(outR, cutoffHz * 0.92)
             System.arraycopy(outL, 0, left, 0, frameCount)
             System.arraycopy(outR, 0, right, 0, frameCount)
         }
 
-        // Crisp anti-click edge fades
+        // Anti-click cosine edge fades
         val fadeIn = (SAMPLE_RATE * 0.004f).roundToInt()
-        val fadeOut = (SAMPLE_RATE * if (spec.mode == SoundMode.NOTIFICATION) 0.018f else 0.045f).roundToInt()
+        val fadeOut = (SAMPLE_RATE * if (spec.mode == SoundMode.NOTIFICATION) 0.020f else 0.055f).roundToInt()
         for (i in 0 until fadeIn.coerceAtMost(frameCount)) {
             val g = 0.5f * (1f - cos(PI * i / fadeIn)).toFloat()
             left[i] *= g
@@ -157,17 +171,17 @@ object AcousticSynthEngine {
             right[idx] *= g
         }
 
-        // Clean headroom normalization + gentle tanh limiter (guaranteed no clipping)
+        // Studio soft-knee loudness normalization (clear on phone speakers, guaranteed no clipping)
         var peak = 0.0001f
         for (i in 0 until frameCount) {
             val a = maxOf(abs(left[i]), abs(right[i]))
             if (a > peak) peak = a
         }
-        val normGain = (0.82f / peak).coerceAtMost(2.5f)
+        val normGain = (0.86f / peak).coerceAtMost(2.8f)
         val pcmStereo = ShortArray(frameCount * 2)
         for (i in 0 until frameCount) {
-            val l = tanh((left[i] * normGain).toDouble()).toFloat().coerceIn(-0.92f, 0.92f)
-            val r = tanh((right[i] * normGain).toDouble()).toFloat().coerceIn(-0.92f, 0.92f)
+            val l = tanh((left[i] * normGain * 1.06).toDouble()).toFloat().coerceIn(-0.92f, 0.92f)
+            val r = tanh((right[i] * normGain * 1.06).toDouble()).toFloat().coerceIn(-0.92f, 0.92f)
             pcmStereo[i * 2] = (l * Short.MAX_VALUE).roundToInt().toShort()
             pcmStereo[i * 2 + 1] = (r * Short.MAX_VALUE).roundToInt().toShort()
         }
@@ -182,7 +196,10 @@ object AcousticSynthEngine {
         )
     }
 
-    private fun renderTone(
+    /**
+     * Synthesizes a glossy stereo voice using dual micro-detuned oscillators + delicate 2ms onset shimmer.
+     */
+    private fun renderStereoVoice(
         timbre: SoundTimbre,
         freqHz: Double,
         startSec: Float,
@@ -195,82 +212,122 @@ object AcousticSynthEngine {
         right: FloatArray,
     ) {
         val startIdx = (startSec * SAMPLE_RATE).roundToInt().coerceAtLeast(0)
-        val noteFrames = (decaySec * SAMPLE_RATE).roundToInt().coerceAtLeast(64)
+        val noteFrames = (decaySec * SAMPLE_RATE).roundToInt().coerceAtLeast(96)
         val endIdx = (startIdx + noteFrames).coerceAtMost(left.size)
         if (startIdx >= endIdx) return
 
-        // Equal-power stereo pan
         val angle = ((pan.coerceIn(-1f, 1f) + 1f) * 0.25 * PI)
-        val gainL = (cos(angle) * velocity * 0.85).toFloat()
-        val gainR = (sin(angle) * velocity * 0.85).toFloat()
-        val bright = (1.0 - warmth.coerceIn(0f, 1f)) // 0=warm, 1=glassy crisp
+        val gainL = (cos(angle) * velocity * 0.82).toFloat()
+        val gainR = (sin(angle) * velocity * 0.82).toFloat()
+        val bright = 1.0 - warmth.coerceIn(0f, 1f)
 
-        // True phase accumulators (prevents pitch-glide chirp/squeal aliasing!)
-        var phase = 0.0
-        var modPhase = 0.0
+        val freqL = freqHz / DETUNE_RATIO
+        val freqR = freqHz * DETUNE_RATIO
+
+        var phL = 0.0
+        var phR = 0.0
+        var modL = 0.0
+        var modR = 0.0
+        var pingPh = 0.0
 
         for (idx in startIdx until endIdx) {
             val t = (idx - startIdx).toDouble() / SAMPLE_RATE
             val normT = t / decaySec
+            // Tactile 2.2ms glossy onset sheen (makes notes feel physical & expensive)
+            val onsetSheen = exp(-t * 240.0) * (0.06 + bright * 0.08)
+            pingPh += TWO_PI * (freqHz * 3.0).coerceAtMost(3200.0) / SAMPLE_RATE
+            val ping = sin(pingPh) * onsetSheen
 
-            val sig = when (timbre) {
-                SoundTimbre.PURE_SINE -> {
-                    // Glassy rounded modern sine tone with subtle gentle 2nd harmonic warmth
-                    val attack = 0.5 * (1.0 - cos(PI * (t / 0.0045).coerceIn(0.0, 1.0)))
-                    val env = attack * exp(-t * (5.2 / decaySec))
-                    val inc = TWO_PI * freqHz / SAMPLE_RATE
-                    phase += inc
-                    (sin(phase) + sin(phase * 2.0) * (0.06 + bright * 0.08) * exp(-t * 14.0)) * env
-                }
-                SoundTimbre.SOFT_BELL -> {
-                    // Crystalline phase-accurate 2-op FM bell (fast glassy decay, zero harshness)
-                    val attack = 0.5 * (1.0 - cos(PI * (t / 0.003).coerceIn(0.0, 1.0)))
-                    val env = attack * exp(-t * (4.6 / decaySec))
-                    val modIndex = (0.32 + bright * 0.58) * exp(-t * 22.0)
-                    phase += TWO_PI * freqHz / SAMPLE_RATE
-                    modPhase += TWO_PI * (freqHz * 2.0) / SAMPLE_RATE
-                    sin(phase + sin(modPhase) * modIndex) * env
-                }
-                SoundTimbre.UI_BLIP -> {
-                    // Silky phase-integrated upward micro-glide (fixes old squeal bug!)
-                    val instFreq = (freqHz * (0.88 + 0.16 * (1.0 - exp(-t * 52.0)))).coerceAtMost(MAX_FUNDAMENTAL_HZ)
-                    phase += TWO_PI * instFreq / SAMPLE_RATE
+            val outL: Double
+            val outR: Double
+
+            when (timbre) {
+                SoundTimbre.CRYSTAL -> {
                     val attack = 0.5 * (1.0 - cos(PI * (t / 0.004).coerceIn(0.0, 1.0)))
-                    val env = attack * exp(-t * (7.2 / decaySec))
-                    sin(phase) * env
+                    val env = attack * exp(-t * (4.4 / decaySec))
+                    val airEnv = exp(-t * (10.0 / decaySec))
+                    phL += TWO_PI * freqL / SAMPLE_RATE
+                    phR += TWO_PI * freqR / SAMPLE_RATE
+                    outL = (sin(phL) * 0.84 + sin(phL * 2.0) * (0.14 + bright * 0.14) * airEnv + ping) * env
+                    outR = (sin(phR) * 0.84 + sin(phR * 2.0) * (0.14 + bright * 0.14) * airEnv + ping) * env
                 }
-                SoundTimbre.PULSE -> {
-                    // Tight clean soft-triangle hardware pulse (Nothing OS minimal feel)
-                    phase = (phase + freqHz / SAMPLE_RATE) % 1.0
-                    val tri = 4.0 * abs(phase - 0.5) - 1.0
-                    val pure = sin(TWO_PI * phase)
-                    val attack = 0.5 * (1.0 - cos(PI * (t / 0.003).coerceIn(0.0, 1.0)))
-                    val env = attack * exp(-t * (8.5 / decaySec))
-                    (pure * 0.72 + tri * (0.18 + bright * 0.18)) * env
+                SoundTimbre.CHIME -> {
+                    // Lush physical glass-bell overtone blend (harmonic 2.0 + airy 2.756 gently damped)
+                    val attack = 0.5 * (1.0 - cos(PI * (t / 0.0025).coerceIn(0.0, 1.0)))
+                    val env = attack * exp(-t * (3.8 / decaySec))
+                    val overEnv = exp(-t * (9.5 / decaySec))
+                    val shimmerMod = (0.28 + bright * 0.45) * exp(-t * 24.0)
+                    phL += TWO_PI * freqL / SAMPLE_RATE
+                    phR += TWO_PI * freqR / SAMPLE_RATE
+                    modL += TWO_PI * (freqL * 2.756).coerceAtMost(3600.0) / SAMPLE_RATE
+                    modR += TWO_PI * (freqR * 2.756).coerceAtMost(3600.0) / SAMPLE_RATE
+                    outL = (sin(phL + sin(modL) * shimmerMod) * 0.78 + sin(modL) * 0.14 * overEnv + ping) * env
+                    outR = (sin(phR + sin(modR) * shimmerMod) * 0.78 + sin(modR) * 0.14 * overEnv + ping) * env
                 }
-                SoundTimbre.CLICK -> {
-                    // Crisp damped modern tactile dial tick (no harsh white-noise hiss)
-                    val pitchDrop = (freqHz * (0.55 + 0.55 * exp(-t * 95.0))).coerceAtMost(MAX_FUNDAMENTAL_HZ)
-                    phase += TWO_PI * pitchDrop / SAMPLE_RATE
-                    val bodyEnv = exp(-t * 68.0)
-                    val microSnap = (rng.nextFloat() * 2f - 1f) * 0.16 * bright * exp(-t * 420.0)
-                    (sin(phase) * bodyEnv * 0.92 + microSnap) * (1.0 - normT * 0.25)
+                SoundTimbre.DEW -> {
+                    // Organic phase-integrated upward water-glass harmonic glide
+                    val glideRatio = 0.87 + 0.15 * (1.0 - exp(-t * 48.0))
+                    val fL = (freqL * glideRatio).coerceAtMost(MAX_FUNDAMENTAL_HZ)
+                    val fR = (freqR * glideRatio).coerceAtMost(MAX_FUNDAMENTAL_HZ)
+                    phL += TWO_PI * fL / SAMPLE_RATE
+                    phR += TWO_PI * fR / SAMPLE_RATE
+                    val attack = 0.5 * (1.0 - cos(PI * (t / 0.005).coerceIn(0.0, 1.0)))
+                    val env = attack * exp(-t * (6.0 / decaySec))
+                    outL = (sin(phL) * 0.88 + sin(phL * 2.0) * 0.12 * exp(-t * 16.0)) * env
+                    outR = (sin(phR) * 0.88 + sin(phR * 2.0) * 0.12 * exp(-t * 16.0)) * env
                 }
-            }.toFloat()
+                SoundTimbre.VELVET -> {
+                    // Warm electric-tine / Braun velvet tone with subtle gentle harmonic richness
+                    val attack = 0.5 * (1.0 - cos(PI * (t / 0.0055).coerceIn(0.0, 1.0)))
+                    val env = attack * exp(-t * (4.6 / decaySec))
+                    val trem = 1.0 + 0.04 * sin(TWO_PI * 5.2 * t)
+                    phL += TWO_PI * freqL / SAMPLE_RATE
+                    phR += TWO_PI * freqR / SAMPLE_RATE
+                    val h2Env = exp(-t * 7.5)
+                    val h3Env = exp(-t * 14.0)
+                    outL = (sin(phL) * 0.74 + sin(phL * 2.0) * (0.20 + bright * 0.10) * h2Env + sin(phL * 3.0) * 0.07 * h3Env + ping * 0.5) * env * trem
+                    outR = (sin(phR) * 0.74 + sin(phR * 2.0) * (0.20 + bright * 0.10) * h2Env + sin(phR * 3.0) * 0.07 * h3Env + ping * 0.5) * env * trem
+                }
+                SoundTimbre.TICK -> {
+                    // Crisp ceramic/wood precision micro-percussion
+                    val dropRatio = 0.58 + 0.52 * exp(-t * 105.0)
+                    val fL = (freqL * dropRatio).coerceAtMost(MAX_FUNDAMENTAL_HZ)
+                    val fR = (freqR * dropRatio).coerceAtMost(MAX_FUNDAMENTAL_HZ)
+                    phL += TWO_PI * fL / SAMPLE_RATE
+                    phR += TWO_PI * fR / SAMPLE_RATE
+                    val bodyEnv = exp(-t * 58.0)
+                    val snap = (rng.nextFloat() * 2f - 1f) * 0.14 * bright * exp(-t * 460.0)
+                    val tail = 1.0 - normT * 0.2
+                    outL = (sin(phL) * bodyEnv * 0.90 + snap) * tail
+                    outR = (sin(phR) * bodyEnv * 0.90 + snap) * tail
+                }
+            }
 
-            left[idx] += sig * gainL
-            right[idx] += sig * gainR
+            left[idx] += outL.toFloat() * gainL
+            right[idx] += outR.toFloat() * gainR
         }
     }
 
-    /**
-     * True 2-pole Butterworth biquad low-pass filter (Q = 0.7071 — maximally flat, zero ringing).
-     */
+    private fun applyHighPass(buffer: FloatArray, cutoffHz: Double) {
+        val rc = 1.0 / (TWO_PI * cutoffHz)
+        val dt = 1.0 / SAMPLE_RATE
+        val alpha = (rc / (rc + dt)).toFloat()
+        var prevIn = 0f
+        var prevOut = 0f
+        for (i in buffer.indices) {
+            val x = buffer[i]
+            val y = alpha * (prevOut + x - prevIn)
+            buffer[i] = y
+            prevIn = x
+            prevOut = y
+        }
+    }
+
     private fun applyBiquadLowPass(buffer: FloatArray, cutoffHz: Double) {
         val omega = TWO_PI * cutoffHz.coerceIn(400.0, 12_000.0) / SAMPLE_RATE
         val sn = sin(omega)
         val cs = cos(omega)
-        val q = sqrt(0.5) // Butterworth Q = 1/sqrt(2)
+        val q = sqrt(0.5)
         val alpha = sn / (2.0 * q)
 
         val b0 = (1.0 - cs) * 0.5

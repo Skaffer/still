@@ -57,34 +57,35 @@ fun SoundStudioScreen(
     val motifOptions = CuratedMotifs.forMode(activeMode)
     val activeMotif = CuratedMotifs.resolve(activeMode, spec.motifId)
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item {
-            Spacer(modifier = Modifier.height(4.dp))
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Pinned mode switcher + waveform/playback card (matches Wallpaper Studio ergonomics)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             MinimalPillSelector(
                 items = SoundMode.entries,
                 selected = activeMode,
                 label = { it.displayName },
                 onSelect = { viewModel.selectSoundMode(it) },
             )
-        }
 
-        // Waveform & Playback Card
-        item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(c.surface)
-                    .border(1.dp, c.hairline, RoundedCornerShape(20.dp))
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .border(1.dp, c.hairline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         text = "${spec.timbre.displayName} · ${activeMotif.name}",
                         style = MaterialTheme.typography.titleMedium,
@@ -92,7 +93,7 @@ fun SoundStudioScreen(
                     )
                     val durText = generatedAudio?.let { "%.2fs".format(it.durationMs / 1000f) } ?: "—"
                     Text(
-                        text = "${activeMode.displayName.uppercase()} · $durText",
+                        text = durText,
                         style = MaterialTheme.typography.labelSmall,
                         color = c.inkSubtle,
                     )
@@ -103,7 +104,7 @@ fun SoundStudioScreen(
                     progress = progress,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(72.dp),
+                        .height(54.dp),
                 )
 
                 Row(
@@ -113,7 +114,7 @@ fun SoundStudioScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(44.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(c.surfaceElevated)
                             .border(1.dp, c.hairline, RoundedCornerShape(12.dp))
@@ -130,92 +131,99 @@ fun SoundStudioScreen(
                         text = "Assign as Default ${activeMode.displayName}",
                         onClick = { viewModel.assignCurrentSound() },
                         loading = isBusy,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).height(44.dp),
                     )
                 }
             }
         }
 
-        // Unified 5 Crisp Digital Tones (auto-preview on tap)
-        item {
-            Text("TONE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
-            Spacer(modifier = Modifier.height(8.dp))
-            MinimalPillSelector(
-                items = SoundTimbre.entries,
-                selected = spec.timbre,
-                label = { it.displayName },
-                onSelect = { t -> viewModel.updateActiveSound(autoPreview = true) { it.copy(timbre = t) } },
-            )
-        }
+        HairlineDivider()
 
-        // Hand-Crafted Minimalist Motifs (auto-preview on tap)
-        item {
-            Text("MOTIF", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
-            Spacer(modifier = Modifier.height(8.dp))
-            MinimalPillSelector(
-                items = motifOptions,
-                selected = activeMotif,
-                label = { it.name },
-                onSelect = { m -> viewModel.updateActiveSound(autoPreview = true) { it.copy(motifId = m.id) } },
-            )
-        }
-
-        // 3 Clean Core Sliders + Gentle Space (auto-preview on release)
-        item {
-            HairlineDivider()
-            Spacer(modifier = Modifier.height(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TactileSlider(
-                    label = "Pitch",
-                    value = spec.pitch,
-                    onValueChange = { v -> viewModel.updateActiveSound { it.copy(pitch = v) } },
-                    onValueChangeFinished = { viewModel.previewActiveSound() },
-                )
-                TactileSlider(
-                    label = "Tone / Warmth",
-                    value = spec.warmth,
-                    onValueChange = { v -> viewModel.updateActiveSound { it.copy(warmth = v) } },
-                    onValueChangeFinished = { viewModel.previewActiveSound() },
-                )
-                TactileSlider(
-                    label = "Speed",
-                    value = spec.speedDecay,
-                    onValueChange = { v -> viewModel.updateActiveSound { it.copy(speedDecay = v) } },
-                    onValueChangeFinished = { viewModel.previewActiveSound() },
-                )
-                TactileSlider(
-                    label = "Space",
-                    value = spec.space,
-                    onValueChange = { v -> viewModel.updateActiveSound { it.copy(space = v) } },
-                    onValueChangeFinished = { viewModel.previewActiveSound() },
+        // Scrollable controls tray underneath
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text("VOICE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                Spacer(modifier = Modifier.height(8.dp))
+                MinimalPillSelector(
+                    items = SoundTimbre.entries,
+                    selected = spec.timbre,
+                    label = { it.displayName },
+                    onSelect = { t -> viewModel.updateActiveSound(autoPreview = true) { it.copy(timbre = t) } },
                 )
             }
-        }
 
-        // Audio-coupled haptic embedding toggle
-        item {
-            HairlineDivider()
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Embed Synced Haptics", style = MaterialTheme.typography.titleMedium, color = c.ink)
-                    Text(
-                        "Writes an ANDROID_HAPTIC channel inside exported OGG tones for Pixel & stock Android.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.inkMuted,
+            item {
+                Text("MOTIF", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                Spacer(modifier = Modifier.height(8.dp))
+                MinimalPillSelector(
+                    items = motifOptions,
+                    selected = activeMotif,
+                    label = { it.name },
+                    onSelect = { m -> viewModel.updateActiveSound(autoPreview = true) { it.copy(motifId = m.id) } },
+                )
+            }
+
+            item {
+                HairlineDivider()
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    TactileSlider(
+                        label = "Pitch",
+                        value = spec.pitch,
+                        onValueChange = { v -> viewModel.updateActiveSound { it.copy(pitch = v) } },
+                        onValueChangeFinished = { viewModel.previewActiveSound() },
+                    )
+                    TactileSlider(
+                        label = "Warmth",
+                        value = spec.warmth,
+                        onValueChange = { v -> viewModel.updateActiveSound { it.copy(warmth = v) } },
+                        onValueChangeFinished = { viewModel.previewActiveSound() },
+                    )
+                    TactileSlider(
+                        label = "Speed",
+                        value = spec.speedDecay,
+                        onValueChange = { v -> viewModel.updateActiveSound { it.copy(speedDecay = v) } },
+                        onValueChangeFinished = { viewModel.previewActiveSound() },
+                    )
+                    TactileSlider(
+                        label = "Space",
+                        value = spec.space,
+                        onValueChange = { v -> viewModel.updateActiveSound { it.copy(space = v) } },
+                        onValueChangeFinished = { viewModel.previewActiveSound() },
                     )
                 }
-                Switch(
-                    checked = embedHaptics,
-                    onCheckedChange = { viewModel.setEmbedHaptics(it) },
-                )
             }
-        }
 
-        item { Spacer(modifier = Modifier.height(24.dp)) }
+            item {
+                HairlineDivider()
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Embed Synced Haptics", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                        Text(
+                            "Embeds an ANDROID_HAPTIC channel inside exported OGG tones.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.inkMuted,
+                        )
+                    }
+                    Switch(
+                        checked = embedHaptics,
+                        onCheckedChange = { viewModel.setEmbedHaptics(it) },
+                    )
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(24.dp)) }
+        }
     }
 }

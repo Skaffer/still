@@ -27,8 +27,8 @@ android {
         applicationId = "com.still.theme"
         minSdk = 31
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.9.0"
+        versionCode = 19
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

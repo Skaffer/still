@@ -1,6 +1,7 @@
 package com.still.theme.ui
 
 import android.app.Application
+import android.app.WallpaperManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -46,6 +47,7 @@ import com.still.theme.platform.WallpaperApplier
 import com.still.theme.platform.WatchSyncManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -53,6 +55,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -82,11 +85,20 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     val soundPlayer = SoundPreviewPlayer()
     val hapticPlayer = HapticPreviewPlayer(context)
 
-    private val _selectedTab = MutableStateFlow(StudioTab.PACKS)
+    private val _selectedTab = MutableStateFlow(StudioTab.WALLPAPER)
     val selectedTab: StateFlow<StudioTab> = _selectedTab.asStateFlow()
 
-    private val _activePack = MutableStateFlow(CohesiveThemeGenerator.generatePack(seed = 1042, moodIndex = 1))
+    private val _activePack = MutableStateFlow(CohesiveThemeGenerator.generatePack(seed = 1042, moodIndex = 0))
     val activePack: StateFlow<ThemePack> = _activePack.asStateFlow()
+
+    private val _isLiveWallpaperActive = MutableStateFlow(false)
+    val isLiveWallpaperActive: StateFlow<Boolean> = _isLiveWallpaperActive.asStateFlow()
+
+    private val _canRevertWallpaper = MutableStateFlow(false)
+    val canRevertWallpaper: StateFlow<Boolean> = _canRevertWallpaper.asStateFlow()
+
+    private var lastSavedWallpaper: WallpaperSpec? = null
+    private var persistPackJob: Job? = null
 
     private val _watchSpec = MutableStateFlow(WatchFaceSpec())
     val watchSpec: StateFlow<WatchFaceSpec> = _watchSpec.asStateFlow()
@@ -140,10 +152,22 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     private var synthJob: Job? = null
 
     init {
-        resynthesizeActiveSound()
-        // Quiet throttled update check on launch (every 6h)
+        refreshLiveWallpaperActiveStatus()
         viewModelScope.launch {
-            val snap = settings.value
+            val snap = prefs.snapshot.first()
+            // Restore persisted active setup so Still always opens right where you left off
+            val restoredPack = snap.persistedActivePack
+                ?: CohesiveThemeGenerator.generatePack(seed = 1042, moodIndex = 0).copy(wallpaper = snap.activeLiveWallpaper)
+            _activePack.value = restoredPack
+            lastSavedWallpaper = snap.lastSavedWallpaper ?: restoredPack.wallpaper
+            _canRevertWallpaper.value = false
+
+            StudioTab.entries.firstOrNull { it.name == snap.lastTabName }?.let { tab ->
+                _selectedTab.value = tab
+            }
+            resynthesizeActiveSound()
+
+            // Quiet throttled update check on launch (every 6h)
             val sixHoursMs = 6L * 60L * 60L * 1000L
             if (System.currentTimeMillis() - snap.lastUpdateCheckMs > sixHoursMs) {
                 checkForUpdates(silent = true)
@@ -151,9 +175,33 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun refreshLiveWallpaperActiveStatus() {
+        val wm = WallpaperManager.getInstance(context)
+        _isLiveWallpaperActive.value = wm.wallpaperInfo?.packageName == context.packageName
+    }
+
+    private fun schedulePersistActivePack(syncLiveIfActive: Boolean = false) {
+        persistPackJob?.cancel()
+        persistPackJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(110L)
+            val pack = _activePack.value
+            prefs.setActivePack(pack)
+            if (syncLiveIfActive) {
+                val liveNow = WallpaperManager.getInstance(context).wallpaperInfo?.packageName == context.packageName
+                _isLiveWallpaperActive.value = liveNow
+                if (liveNow) {
+                    prefs.setActiveLiveWallpaper(pack.wallpaper)
+                    StillWidgetUpdater.refreshAll(context, pack.wallpaper)
+                }
+            }
+        }
+    }
+
     fun selectTab(tab: StudioTab) {
         if (tab != StudioTab.SOUND) soundPlayer.stop()
         _selectedTab.value = tab
+        if (tab == StudioTab.WALLPAPER) refreshLiveWallpaperActiveStatus()
+        viewModelScope.launch { prefs.setLastTab(tab.name) }
     }
 
     fun setShowSettingsSheet(show: Boolean) {
@@ -170,6 +218,8 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         _activePack.value = CohesiveThemeGenerator.generatePack(seed = nextSeed)
         soundPlayer.stop()
         resynthesizeActiveSound()
+        schedulePersistActivePack(syncLiveIfActive = true)
+        _canRevertWallpaper.value = lastSavedWallpaper != null && _activePack.value.wallpaper != lastSavedWallpaper
         _messages.tryEmit("Generated ${_activePack.value.name}")
     }
 
@@ -177,6 +227,8 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         _activePack.value = pack
         soundPlayer.stop()
         resynthesizeActiveSound()
+        schedulePersistActivePack(syncLiveIfActive = true)
+        _canRevertWallpaper.value = lastSavedWallpaper != null && pack.wallpaper != lastSavedWallpaper
         _messages.tryEmit("Loaded ${pack.name}")
     }
 
@@ -330,6 +382,17 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         _activePack.update { pack ->
             pack.copy(wallpaper = transform(pack.wallpaper))
         }
+        val current = _activePack.value.wallpaper
+        _canRevertWallpaper.value = lastSavedWallpaper != null && current != lastSavedWallpaper
+        schedulePersistActivePack(syncLiveIfActive = true)
+    }
+
+    fun revertWallpaper() {
+        val saved = lastSavedWallpaper ?: return
+        _activePack.update { it.copy(wallpaper = saved) }
+        _canRevertWallpaper.value = false
+        schedulePersistActivePack(syncLiveIfActive = true)
+        _messages.tryEmit("Reverted to saved wallpaper")
     }
 
     fun randomizeWallpaperSeed() {
@@ -341,10 +404,18 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             _isBusy.value = true
             val snap = settings.value
             val phase = StillLiveWallpaperService.computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
-            prefs.setActiveLiveWallpaper(_activePack.value.wallpaper)
-            StillWidgetUpdater.refreshAll(context, _activePack.value.wallpaper)
-            WallpaperApplier.applyStatic(context, _activePack.value.wallpaper, target, phase)
-                .onSuccess { _messages.tryEmit("Applied to ${target.displayName}") }
+            val wp = _activePack.value.wallpaper
+            prefs.setActiveLiveWallpaper(wp)
+            prefs.setLastSavedWallpaper(wp)
+            prefs.setActivePack(_activePack.value)
+            lastSavedWallpaper = wp
+            _canRevertWallpaper.value = false
+            StillWidgetUpdater.refreshAll(context, wp)
+            WallpaperApplier.applyStatic(context, wp, target, phase)
+                .onSuccess {
+                    refreshLiveWallpaperActiveStatus()
+                    _messages.tryEmit("Applied to ${target.displayName}")
+                }
                 .onFailure { _messages.tryEmit("Wallpaper error: ${it.message}") }
             _isBusy.value = false
         }
@@ -352,9 +423,19 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
 
     fun applyLiveWallpaper() {
         viewModelScope.launch {
-            StillWidgetUpdater.refreshAll(context, _activePack.value.wallpaper)
-            WallpaperApplier.applyLive(context, _activePack.value.wallpaper)
-                .onFailure { _messages.tryEmit("Live wallpaper unavailable: ${it.message}") }
+            val wp = _activePack.value.wallpaper
+            prefs.setActiveLiveWallpaper(wp)
+            prefs.setLastSavedWallpaper(wp)
+            prefs.setActivePack(_activePack.value)
+            lastSavedWallpaper = wp
+            _canRevertWallpaper.value = false
+            StillWidgetUpdater.refreshAll(context, wp)
+            if (_isLiveWallpaperActive.value) {
+                _messages.tryEmit("Live wallpaper saved & updated")
+            } else {
+                WallpaperApplier.applyLive(context, wp)
+                    .onFailure { _messages.tryEmit("Live wallpaper unavailable: ${it.message}") }
+            }
         }
     }
 
@@ -389,6 +470,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         resynthesizeActiveSound(autoPlay = autoPreview)
+        schedulePersistActivePack(syncLiveIfActive = false)
     }
 
     fun previewActiveSound() {
@@ -482,6 +564,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             prefs.setGlobalNotificationHaptic(_activePack.value.haptic)
+            prefs.setActivePack(_activePack.value)
         }
     }
 

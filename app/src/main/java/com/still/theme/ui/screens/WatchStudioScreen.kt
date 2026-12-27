@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.still.theme.core.model.MinimalPalettes
 import com.still.theme.core.model.WallpaperSpec
+import com.still.theme.core.model.WallpaperStyle
 import com.still.theme.core.model.WatchClockStyle
 import com.still.theme.core.model.WatchFaceSpec
 import com.still.theme.platform.DownloadState
@@ -47,12 +47,16 @@ import com.still.theme.ui.StillViewModel
 import com.still.theme.ui.components.HairlineDivider
 import com.still.theme.ui.components.MinimalPillSelector
 import com.still.theme.ui.components.MonochromeButton
-import com.still.theme.ui.components.TactileSlider
 import com.still.theme.ui.components.WallpaperPreviewSurface
 import com.still.theme.ui.theme.StillThemeDefaults
 import kotlin.math.cos
 import kotlin.math.sin
 
+/**
+ * Clean, honest Pixel Watch 2 (Wear OS 7 WFF) Companion Screen:
+ * Previews all 4 flagship Still Minimal watch faces (Active & AOD), opens the Pixel Watch editor,
+ * downloads the signed Wear OS WFF APK to Documents/Still, or exports a custom circular PNG.
+ */
 @Composable
 fun WatchStudioScreen(
     viewModel: StillViewModel,
@@ -63,15 +67,11 @@ fun WatchStudioScreen(
 ) {
     val c = StillThemeDefaults.colors
     var previewAmbient by remember { mutableStateOf(false) }
+    var previewClock by remember { mutableStateOf(WatchClockStyle.ANALOG) }
     val watchDl by viewModel.watchDownloadState.collectAsState()
+
     val palette = MinimalPalettes.byId(wallpaperSpec.paletteId)
-    val inkColor = if (previewAmbient) {
-        Color(0xFFB5B2AA)
-    } else if (palette.isDark || watchSpec.backgroundDim >= 0.45f) {
-        Color(0xFFF5F3EE)
-    } else {
-        Color(0xFF181816)
-    }
+    val inkColor = if (previewAmbient) Color(0xFFB5B2AA) else if (palette.isDark) Color(0xFFF5F3EE) else Color(0xFF181816)
     val accentColor = if (previewAmbient) Color(0xFF6E6C66) else Color(0xFF000000L or palette.accentHex)
 
     LazyColumn(
@@ -86,10 +86,9 @@ fun WatchStudioScreen(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                // Circular Pixel Watch 2 live preview
                 Box(
                     modifier = Modifier
-                        .size(244.dp)
+                        .size(240.dp)
                         .clip(CircleShape)
                         .background(Color.Black)
                         .border(8.dp, Color(0xFF232321), CircleShape)
@@ -97,7 +96,7 @@ fun WatchStudioScreen(
                         .clickable { previewAmbient = !previewAmbient },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!previewAmbient && watchSpec.showBackgroundArt) {
+                    if (!previewAmbient) {
                         WallpaperPreviewSurface(
                             spec = wallpaperSpec,
                             dayPhase = dayPhase,
@@ -106,13 +105,12 @@ fun WatchStudioScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = watchSpec.backgroundDim.coerceIn(0f, 0.85f)))
+                                .background(Color.Black.copy(alpha = 0.24f))
                         )
                     }
 
-                    // Preview complication slots (Top Date + Left Battery + Right Steps)
                     Text(
-                        text = "THU 24",
+                        text = "SUN 27",
                         style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp, fontSize = 9.sp),
                         color = inkColor.copy(alpha = if (previewAmbient) 0.55f else 0.82f),
                         modifier = Modifier
@@ -120,8 +118,8 @@ fun WatchStudioScreen(
                             .padding(top = 34.dp),
                     )
                     WatchComplicationRingPreview(
-                        valueText = "89",
-                        progress = 0.89f,
+                        valueText = "92",
+                        progress = 0.92f,
                         ink = inkColor,
                         ambient = previewAmbient,
                         modifier = Modifier
@@ -129,8 +127,8 @@ fun WatchStudioScreen(
                             .padding(start = 24.dp),
                     )
                     WatchComplicationRingPreview(
-                        valueText = "6.4k",
-                        progress = 0.64f,
+                        valueText = "5.8k",
+                        progress = 0.58f,
                         ink = inkColor,
                         ambient = previewAmbient,
                         modifier = Modifier
@@ -138,24 +136,15 @@ fun WatchStudioScreen(
                             .padding(end = 24.dp),
                     )
 
-                    if (watchSpec.clockStyle == WatchClockStyle.DIGITAL) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "10:09",
-                                color = inkColor,
-                                fontSize = 44.sp,
-                                fontWeight = FontWeight.Thin,
-                                fontFamily = FontFamily.SansSerif,
-                                letterSpacing = 1.sp,
-                            )
-                            if (!previewAmbient && watchSpec.showSeconds) {
-                                Text(
-                                    text = ":32",
-                                    color = accentColor.copy(alpha = 0.85f),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
+                    if (previewClock == WatchClockStyle.DIGITAL) {
+                        Text(
+                            text = "10:09",
+                            color = inkColor,
+                            fontSize = 44.sp,
+                            fontWeight = FontWeight.Thin,
+                            fontFamily = FontFamily.SansSerif,
+                            letterSpacing = 1.sp,
+                        )
                     } else {
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val cx = size.width / 2f
@@ -176,7 +165,6 @@ fun WatchStudioScreen(
                                 )
                             }
 
-                            // Minimal 10:09 hands
                             val hrA = Math.toRadians((10.15 * 30.0) - 90.0)
                             val minA = Math.toRadians((9.0 * 6.0) - 90.0)
                             drawLine(
@@ -193,7 +181,7 @@ fun WatchStudioScreen(
                                 strokeWidth = r * 0.018f,
                                 cap = StrokeCap.Round,
                             )
-                            if (!previewAmbient && watchSpec.showSeconds) {
+                            if (!previewAmbient) {
                                 val secA = Math.toRadians((32.0 * 6.0) - 90.0)
                                 drawLine(
                                     color = accentColor,
@@ -220,17 +208,34 @@ fun WatchStudioScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = if (previewAmbient) "ALWAYS-ON PREVIEW · TAP FOR ACTIVE" else "ACTIVE PREVIEW · TAP FOR AOD",
+                    text = if (previewAmbient) "ALWAYS-ON PREVIEW · TAP WATCH TO TOGGLE" else "ACTIVE PREVIEW · TAP WATCH FOR AOD",
                     style = MaterialTheme.typography.labelSmall,
                     color = c.inkSubtle,
                 )
             }
         }
 
-        // Primary Watch actions
+        // Quick preview toggles (preview only — actual WFF customization is edited inside Pixel Watch app)
+        item {
+            MinimalPillSelector(
+                items = WatchClockStyle.entries,
+                selected = previewClock,
+                label = { "${it.displayName} Preview" },
+                onSelect = { previewClock = it },
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            MinimalPillSelector(
+                items = WallpaperStyle.entries,
+                selected = wallpaperSpec.style,
+                label = { it.displayName },
+                onSelect = { st -> viewModel.updateWallpaper { it.copy(style = st) } },
+            )
+        }
+
+        // Actions
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -251,93 +256,21 @@ fun WatchStudioScreen(
             }
         }
 
-        // Clock Style selector
-        item {
-            Text("CLOCK STYLE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
-            Spacer(modifier = Modifier.height(8.dp))
-            MinimalPillSelector(
-                items = WatchClockStyle.entries,
-                selected = watchSpec.clockStyle,
-                label = { it.displayName },
-                onSelect = { st -> viewModel.updateWatchSpec { it.copy(clockStyle = st) } },
-            )
-        }
-
-        // Art & AOD controls
+        // Included WFF Faces & Download
         item {
             HairlineDivider()
             Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Match Wallpaper Art", style = MaterialTheme.typography.titleMedium, color = c.ink)
-                    Text(
-                        "Uses ${wallpaperSpec.style.displayName} behind the hands (pure black in AOD).",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.inkMuted,
-                    )
-                }
-                Switch(
-                    checked = watchSpec.showBackgroundArt,
-                    onCheckedChange = { on -> viewModel.updateWatchSpec { it.copy(showBackgroundArt = on) } },
-                )
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            TactileSlider(
-                label = "Background Dim",
-                value = watchSpec.backgroundDim,
-                valueRange = 0f..0.85f,
-                readoutText = "${(watchSpec.backgroundDim * 100).toInt()}%",
-                onValueChange = { v -> viewModel.updateWatchSpec { it.copy(backgroundDim = v) } },
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Show Seconds", style = MaterialTheme.typography.titleMedium, color = c.ink)
-                    Text(
-                        "Displayed in Active mode only (hidden in Always-On to save battery).",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.inkMuted,
-                    )
-                }
-                Switch(
-                    checked = watchSpec.showSeconds,
-                    onCheckedChange = { on -> viewModel.updateWatchSpec { it.copy(showSeconds = on) } },
-                )
-            }
-        }
-
-        item {
-            HairlineDivider()
-            Spacer(modifier = Modifier.height(10.dp))
-            Text("COMPLICATIONS", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
-            Spacer(modifier = Modifier.height(4.dp))
+            Text("STILL MINIMAL · WEAR OS WFF", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                "Wear OS 7 uses Google's Watch Face Format (WFF). After installing still-wear-v*.apk from Documents/Still, long-press your watch face → Add new → Still Minimal. Customize Background (Phoenix Amber / Obsidian / Cobalt, Circuit Trace, Horizon Mist, Pure Black), Clock Style (Analog / Digital), Accent, Seconds, and all 3 complication slots right on your watch or in the Pixel Watch app!",
+                "Includes all 4 flagship Still faces (Phoenix Amber, Phoenix Cobalt, Luminous Ribbons, Solar Corona, Crest Horizon & Pure Black), Analog/Digital styles, 4 accents, and 3 complication slots — editable directly in the Pixel Watch app.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
-            Spacer(modifier = Modifier.height(14.dp))
-            HairlineDivider()
-            Spacer(modifier = Modifier.height(10.dp))
-            Text("WATCH APP INSTALLER", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                "Downloads the latest signed Wear OS APK straight to Documents/Still so you can select it in Wear Installer 2 or Bugjaeger.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = c.inkMuted,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             val downloading = watchDl is DownloadState.Downloading || watchDl is DownloadState.Verifying
             MonochromeButton(
-                text = "Download Watch APK",
+                text = "Download Watch APK to Documents/Still",
                 onClick = { viewModel.downloadAndShareWatchApk() },
                 outlined = true,
                 loading = downloading,

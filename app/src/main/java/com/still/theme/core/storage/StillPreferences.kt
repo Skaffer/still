@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.still.theme.BuildConfig
 import com.still.theme.core.model.HapticSpec
 import com.still.theme.core.model.RefreshSchedule
+import com.still.theme.core.model.ThemePack
 import com.still.theme.core.model.WallpaperSpec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -22,6 +23,9 @@ private val Context.stillDataStore: DataStore<Preferences> by preferencesDataSto
 
 data class StillSettingsSnapshot(
     val activeLiveWallpaper: WallpaperSpec = WallpaperSpec(),
+    val lastSavedWallpaper: WallpaperSpec? = null,
+    val persistedActivePack: ThemePack? = null,
+    val lastTabName: String = "WALLPAPER",
     val refreshSchedule: RefreshSchedule = RefreshSchedule.OFF,
     val dayPhase: Float = 0.5f,
     val embedHapticsInAudio: Boolean = true,
@@ -41,6 +45,9 @@ class StillPreferences(private val context: Context) {
 
     private object Keys {
         val ACTIVE_LIVE_WALLPAPER = stringPreferencesKey("active_live_wallpaper")
+        val LAST_SAVED_WALLPAPER = stringPreferencesKey("last_saved_wallpaper")
+        val ACTIVE_PACK_JSON = stringPreferencesKey("active_pack_json")
+        val LAST_TAB = stringPreferencesKey("last_tab")
         val REFRESH_SCHEDULE = stringPreferencesKey("refresh_schedule")
         val DAY_PHASE = floatPreferencesKey("day_phase")
         val EMBED_HAPTICS = booleanPreferencesKey("embed_haptics")
@@ -57,6 +64,14 @@ class StillPreferences(private val context: Context) {
             runCatching { json.decodeFromString<WallpaperSpec>(it) }.getOrNull()
         } ?: WallpaperSpec()
 
+        val savedWp = prefs[Keys.LAST_SAVED_WALLPAPER]?.let {
+            runCatching { json.decodeFromString<WallpaperSpec>(it) }.getOrNull()
+        }
+
+        val pack = prefs[Keys.ACTIVE_PACK_JSON]?.let {
+            runCatching { json.decodeFromString<ThemePack>(it) }.getOrNull()
+        }
+
         val sched = prefs[Keys.REFRESH_SCHEDULE]?.let { name ->
             RefreshSchedule.entries.firstOrNull { it.name == name }
         } ?: RefreshSchedule.OFF
@@ -67,6 +82,9 @@ class StillPreferences(private val context: Context) {
 
         StillSettingsSnapshot(
             activeLiveWallpaper = wp,
+            lastSavedWallpaper = savedWp,
+            persistedActivePack = pack,
+            lastTabName = prefs[Keys.LAST_TAB] ?: "WALLPAPER",
             refreshSchedule = sched,
             dayPhase = prefs[Keys.DAY_PHASE] ?: 0.5f,
             embedHapticsInAudio = prefs[Keys.EMBED_HAPTICS] ?: true,
@@ -82,6 +100,24 @@ class StillPreferences(private val context: Context) {
     suspend fun setActiveLiveWallpaper(spec: WallpaperSpec) {
         context.stillDataStore.edit { prefs ->
             prefs[Keys.ACTIVE_LIVE_WALLPAPER] = json.encodeToString(spec)
+        }
+    }
+
+    suspend fun setLastSavedWallpaper(spec: WallpaperSpec) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.LAST_SAVED_WALLPAPER] = json.encodeToString(spec)
+        }
+    }
+
+    suspend fun setActivePack(pack: ThemePack) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_PACK_JSON] = json.encodeToString(pack)
+        }
+    }
+
+    suspend fun setLastTab(tabName: String) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.LAST_TAB] = tabName
         }
     }
 
