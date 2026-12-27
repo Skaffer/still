@@ -99,16 +99,14 @@ object WallpaperShaders {
         vec3 applyTouchFlare(vec3 col, float strength) {
             if (uTouchAge < 0.0 || uTouchAge > 1.85) return col;
             float td = touchDist();
-            float px = pxSize();
-            float tr = uTouchAge * 0.58;
             float tf = 1.0 - smoothstep(0.0, 1.85, uTouchAge);
             tf = tf * tf;
-            float ring = 1.0 - smoothstep(px * 1.1, px * 4.2, abs(td - tr));
-            float dw = (td - tr) / 0.07;
-            float softWave = exp(-dw * dw);
-            float core = exp(-td * td / 0.035) * exp(-uTouchAge * 2.5);
-            float total = (ring * 0.34 + softWave * 0.24 + core * 0.30) * tf * strength;
-            return mix(col, uAccent, clamp(total, 0.0, 0.72));
+            // Pure organic atmospheric light bloom (no hard geometric circle)
+            float spread = 0.045 + uTouchAge * 0.24;
+            float softBloom = exp(-(td * td) / (spread * spread)) * 0.22;
+            float core = exp(-(td * td) / 0.018) * exp(-uTouchAge * 3.0) * 0.26;
+            float total = (softBloom + core) * tf * strength;
+            return mix(col, uAccent, clamp(total, 0.0, 0.55));
         }
 
         vec3 applyGrain(vec3 col, float amount) {
@@ -150,6 +148,11 @@ object WallpaperShaders {
             float swayBaseMask2 = smoothstep(0.05, 0.85, h);
             float baseSwayAmp = mix(0.006, 0.082, uMotion);
 
+            float tActive = (uTouchAge >= 0.0 && uTouchAge < 1.85) ? (1.0 - smoothstep(0.0, 1.85, uTouchAge)) : 0.0;
+            tActive = tActive * tActive;
+            vec2 tPos = uTouchPos + uTilt * 0.075;
+            float tRad = uTouchAge * 0.58;
+
             for (int i = 0; i < 26; i++) {
                 float fi = float(i);
                 if (fi >= strandCount) break;
@@ -164,6 +167,19 @@ object WallpaperShaders {
                               + cos(h * 1.9 + t * 0.34 + fi * 0.14 - s * 0.5) * (swayAmt * 0.42) * swayBaseMask2;
                 float xCurve = baseCurveX + flutter + uTilt.x * (norm - 0.35) * 0.06;
 
+                // Tactile feather rustle & warm ember surge along touched strands
+                float touchEmber = 0.0;
+                if (tActive > 0.001) {
+                    float diffX = (xCurve - tPos.x) * aspect;
+                    float diffY = h - tPos.y;
+                    float dTouch = length(vec2(diffX, diffY));
+                    float db = (dTouch - tRad) / 0.14;
+                    float wTouch = exp(-db * db) * tActive;
+                    float rustle = diffX * inversesqrt(diffX * diffX + 0.009);
+                    xCurve += (rustle * wTouch * 0.024) / max(aspect, 0.001);
+                    touchEmber = wTouch * 0.90;
+                }
+
                 float dx = abs((p.x - xCurve) * aspect);
                 if (dx > haloCutoff) continue;
 
@@ -173,19 +189,19 @@ object WallpaperShaders {
                 float core = (1.0 - smoothstep(lineThick * 0.45 - px, lineThick * 0.45 + px, dx)) * tipFade;
                 float travelPhase = fract(h * 0.78 - t * (0.28 + norm * 0.14) + fi * 0.13 + s);
                 float dp = (travelPhase - 0.5) / 0.18;
-                float emberPulse = exp(-dp * dp);
+                float emberPulse = clamp(exp(-dp * dp) + touchEmber, 0.0, 1.25);
 
                 float halo = exp(-dx / haloWidth) * tipFade * glowAmt * (0.08 + emberPulse * 0.34);
 
                 vec3 strandColor = mix(uSecondary, uAccent, clamp(0.22 + norm * 0.4 + emberPulse * 0.75, 0.0, 1.0));
                 col = mix(col, mix(uPrimary, uAccent, 0.75), halo * 0.65);
-                col = mix(col, strandColor, core * (0.48 + emberPulse * 0.52));
+                col = mix(col, strandColor, core * clamp(0.48 + emberPulse * 0.52, 0.0, 1.0));
             }
 
             float emberDot = exp(-dot(cornerDist, cornerDist) / 0.04) * (0.14 + 0.1 * sin(t * 1.4));
             col = mix(col, uAccent, emberDot * glowAmt);
 
-            col = applyTouchFlare(col, 1.0);
+            col = applyTouchFlare(col, 0.25);
             col = applyGrain(col, 0.014);
             fragColor = vec4(col, 1.0);
         }
@@ -248,11 +264,11 @@ object WallpaperShaders {
                 if (tActive > 0.001) {
                     float diffY = yCurve - tRot.y;
                     float dTouch = length(vec2(rp.x - tRot.x, diffY));
-                    float db = (dTouch - tRad) / 0.11;
+                    float db = (dTouch - tRad) / 0.13;
                     float wTouch = exp(-db * db) * tActive;
                     float bow = diffY * inversesqrt(diffY * diffY + 0.0064);
-                    yCurve += bow * wTouch * 0.028;
-                    touchBoost = wTouch;
+                    yCurve += bow * wTouch * 0.032;
+                    touchBoost = wTouch * 1.1;
                 }
 
                 float dy = abs(rp.y - yCurve);
@@ -263,17 +279,17 @@ object WallpaperShaders {
                 // Traveling luminous shimmer gliding smoothly along each filament
                 float glintPhase = fract(rp.x * 0.48 - t * (0.24 + norm * 0.10) + fi * 0.11 + s);
                 float gp = (glintPhase - 0.5) / 0.20;
-                float glint = exp(-gp * gp) + touchBoost * 0.7;
+                float glint = exp(-gp * gp) + touchBoost * 0.95;
 
-                float halo = exp(-dy / haloW) * glowAmt * (0.07 + glint * 0.32);
+                float halo = exp(-dy / haloW) * glowAmt * (0.07 + glint * 0.34);
                 float edgeFade = 1.0 - abs(norm - 0.5) * 0.65;
 
                 vec3 fCol = mix(uSecondary, uAccent, clamp(0.25 + norm * 0.35 + glint * 0.72, 0.0, 1.0));
-                col = mix(col, mix(uPrimary, uAccent, 0.72), halo * edgeFade * 0.62);
+                col = mix(col, mix(uPrimary, uAccent, 0.72), halo * edgeFade * 0.64);
                 col = mix(col, fCol, core * edgeFade * clamp(0.50 + glint * 0.50, 0.0, 1.0));
             }
 
-            col = applyTouchFlare(col, 0.75);
+            col = applyTouchFlare(col, 0.20);
             col = applyGrain(col, 0.014);
             fragColor = vec4(col, 1.0);
         }
@@ -342,7 +358,7 @@ object WallpaperShaders {
             float innerMask = 1.0 - smoothstep(-0.008, 0.004, discDist);
             col = mix(col, uBg, innerMask * 0.94);
 
-            col = applyTouchFlare(col, 0.95);
+            col = applyTouchFlare(col, 0.45);
             col = applyGrain(col, 0.014);
             fragColor = vec4(col, 1.0);
         }
@@ -370,6 +386,9 @@ object WallpaperShaders {
 
             float rimW = mix(1.0, 2.6, uSoftness) * px;
             float halfW = max(rimW * 0.5, px * 0.65);
+            float tActive = (uTouchAge >= 0.0 && uTouchAge < 1.85) ? (1.0 - smoothstep(0.0, 1.85, uTouchAge)) : 0.0;
+            tActive = tActive * tActive;
+            float tRad = uTouchAge * 0.65;
 
             for (int i = 0; i < 6; i++) {
                 float fi = float(i);
@@ -432,13 +451,18 @@ object WallpaperShaders {
                     float shimmerPhase = fract(pxS * 0.75 - uTime * (0.08 + norm * 0.06) + fi * 0.21 + s);
                     float sp = (shimmerPhase - 0.5) / 0.24;
                     float shimmer = 0.45 + 0.55 * exp(-sp * sp);
+                    if (tActive > 0.001) {
+                        float dTap = length(vec2((p.x - uTouchPos.x) * aspect, ridgeH - uTouchPos.y));
+                        float dt = (dTap - tRad) / 0.16;
+                        shimmer += exp(-dt * dt) * tActive * 0.95;
+                    }
 
                     float rimCore = 1.0 - smoothstep(halfW - px * 0.75, halfW + px * 0.75, perpDist);
                     float rimGlow = exp(-perpDist / mix(0.008, 0.032, uSoftness)) * (0.14 + norm * 0.24) * shimmer;
 
                     vec3 rimCol = mix(uSecondary, uAccent, 0.45 + norm * 0.55);
-                    col = mix(col, rimCol, rimGlow * (0.35 + uSoftness * 0.55));
-                    col = mix(col, uAccent, rimCore * shimmer * mix(0.32, 0.88, norm));
+                    col = mix(col, rimCol, clamp(rimGlow * (0.35 + uSoftness * 0.55), 0.0, 0.85));
+                    col = mix(col, uAccent, clamp(rimCore * shimmer * mix(0.32, 0.88, norm), 0.0, 1.0));
                 }
 
                 // Delicate horizontal mist veil floating softly between ridges
@@ -447,7 +471,7 @@ object WallpaperShaders {
                 col = mix(col, mix(uBg, uPrimary, 0.5), veil * (1.0 - norm * 0.65) * 0.22);
             }
 
-            col = applyTouchFlare(col, 0.85);
+            col = applyTouchFlare(col, 0.22);
             col = applyGrain(col, 0.016);
             fragColor = vec4(col, 1.0);
         }
