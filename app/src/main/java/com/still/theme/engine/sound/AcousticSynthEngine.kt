@@ -114,9 +114,10 @@ object AcousticSynthEngine {
             }
         }
 
-        // Remove sub-bass mud below 180 Hz so phone speakers sound crisp and expensive
-        applyHighPass(left, 180.0)
-        applyHighPass(right, 180.0)
+        // Remove sub-bass mud so tiny phone speakers never rattle or distort
+        val hpHz = if (spec.mode == SoundMode.NOTIFICATION) 240.0 else 180.0
+        applyHighPass(left, hpHz)
+        applyHighPass(right, hpHz)
 
         // Smooth 2-pole Butterworth low-pass sculpted by Warmth slider
         val cutoffHz = 1250.0 + (1.0 - spec.warmth.coerceIn(0f, 1f)) * 3400.0
@@ -171,17 +172,17 @@ object AcousticSynthEngine {
             right[idx] *= g
         }
 
-        // Studio soft-knee loudness normalization (clear on phone speakers, guaranteed no clipping)
+        // Studio soft-knee loudness normalization with clean speaker headroom (zero limiter buzz)
         var peak = 0.0001f
         for (i in 0 until frameCount) {
             val a = maxOf(abs(left[i]), abs(right[i]))
             if (a > peak) peak = a
         }
-        val normGain = (0.86f / peak).coerceAtMost(2.8f)
+        val normGain = (0.78f / peak).coerceAtMost(2.5f)
         val pcmStereo = ShortArray(frameCount * 2)
         for (i in 0 until frameCount) {
-            val l = tanh((left[i] * normGain * 1.06).toDouble()).toFloat().coerceIn(-0.92f, 0.92f)
-            val r = tanh((right[i] * normGain * 1.06).toDouble()).toFloat().coerceIn(-0.92f, 0.92f)
+            val l = tanh((left[i] * normGain).toDouble()).toFloat().coerceIn(-0.88f, 0.88f)
+            val r = tanh((right[i] * normGain).toDouble()).toFloat().coerceIn(-0.88f, 0.88f)
             pcmStereo[i * 2] = (l * Short.MAX_VALUE).roundToInt().toShort()
             pcmStereo[i * 2 + 1] = (r * Short.MAX_VALUE).roundToInt().toShort()
         }
@@ -296,7 +297,8 @@ object AcousticSynthEngine {
                     phL += TWO_PI * fL / SAMPLE_RATE
                     phR += TWO_PI * fR / SAMPLE_RATE
                     val bodyEnv = exp(-t * 58.0)
-                    val snap = (rng.nextFloat() * 2f - 1f) * 0.14 * bright * exp(-t * 460.0)
+                    val snapAttack = 0.5 * (1.0 - cos(PI * (t / 0.0005).coerceIn(0.0, 1.0)))
+                    val snap = (rng.nextFloat() * 2f - 1f) * 0.12 * bright * snapAttack * exp(-t * 460.0)
                     val tail = 1.0 - normT * 0.2
                     outL = (sin(phL) * bodyEnv * 0.90 + snap) * tail
                     outR = (sin(phR) * bodyEnv * 0.90 + snap) * tail

@@ -29,15 +29,18 @@ object OggHapticMuxer {
         hapticMonoTrack: FloatArray? = null,
     ): EncodedAudioResult {
         val frames = pcmStereo.size / 2
-        // Try 3-channel audio-coupled haptic OGG first when requested
+        // Try 3-channel audio-coupled haptic OGG only if encoder & muxer genuinely emit 3ch mapping=1
+        // (Some Android MediaMuxer builds silently write OpusHead channels=1 mapping=0, garbling audio!)
         if (hapticMonoTrack != null && hapticMonoTrack.size >= frames) {
             val threeCh = interleaveStereoPlusHaptic(pcmStereo, hapticMonoTrack, frames)
             val tmp3 = File(outputDir, "still_tmp_3ch_${System.nanoTime()}.ogg")
             try {
                 if (encodeOpusOgg(threeCh, channels = 3, sampleRate = sampleRate, outputFile = tmp3)) {
                     val raw = tmp3.readBytes()
-                    val patched = patchOpusTagsWithAndroidHaptic(raw, hapticChannelCount = 1)
-                    return EncodedAudioResult(patched, "ogg", "audio/ogg", hasEmbeddedHaptics = true)
+                    if (hasValidOpusHead(raw, expectedChannels = 3, expectedMapping = 1)) {
+                        val patched = patchOpusTagsWithAndroidHaptic(raw, hapticChannelCount = 1)
+                        return EncodedAudioResult(patched, "ogg", "audio/ogg", hasEmbeddedHaptics = true)
+                    }
                 }
             } catch (_: Throwable) {
                 // Fall back to stereo OGG
@@ -46,11 +49,14 @@ object OggHapticMuxer {
             }
         }
 
-        // Standard stereo OGG/Opus
+        // Standard stereo OGG/Opus (verified OpusHead channels=2)
         val tmp2 = File(outputDir, "still_tmp_2ch_${System.nanoTime()}.ogg")
         try {
             if (encodeOpusOgg(pcmStereo, channels = 2, sampleRate = sampleRate, outputFile = tmp2)) {
-                return EncodedAudioResult(tmp2.readBytes(), "ogg", "audio/ogg", hasEmbeddedHaptics = false)
+                val raw = tmp2.readBytes()
+                if (hasValidOpusHead(raw, expectedChannels = 2, expectedMapping = 0)) {
+                    return EncodedAudioResult(raw, "ogg", "audio/ogg", hasEmbeddedHaptics = false)
+                }
             }
         } catch (_: Throwable) {
             // Fall back to lossless WAV
@@ -124,12 +130,18 @@ object OggHapticMuxer {
                             codec.queueInputBuffer(inIdx, 0, 0, presentationTimeUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
-                            val chunk = minOf(remaining, inBuf.capacity())
-                            inBuf.put(byteData, offset, chunk)
-                            codec.queueInputBuffer(inIdx, 0, chunk, presentationTimeUs, 0)
-                            offset += chunk
-                            val framesSent = chunk / bytesPerFrame
-                            presentationTimeUs += (framesSent * 1_000_000L) / sampleRate
+                            val rawChunk = minOf(remaining, inBuf.capacity())
+                            val chunk = (rawChunk / bytesPerFrame) * bytesPerFrame
+                            if (chunk <= 0) {
+                                codec.queueInputBuffer(inIdx, 0, 0, presentationTimeUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                inBuf.put(byteData, offset, chunk)
+                                codec.queueInputBuffer(inIdx, 0, chunk, presentationTimeUs, 0)
+                                offset += chunk
+                                val framesSent = chunk / bytesPerFrame
+                                presentationTimeUs += (framesSent * 1_000_000L) / sampleRate
+                            }
                         }
                     }
                 }
@@ -138,7 +150,16 @@ object OggHapticMuxer {
                 when {
                     outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         if (!muxerStarted) {
-                            trackIndex = muxer.addTrack(codec.outputFormat)
+                            val outFmt = codec.outputFormat
+                            val actualChannels = if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                                outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            } else {
+                                channels
+                            }
+                            if (actualChannels != channels) {
+                                return false
+                            }
+                            trackIndex = muxer.addTrack(outFmt)
                             muxer.start()
                             muxerStarted = true
                         }
@@ -167,6 +188,35 @@ object OggHapticMuxer {
             runCatching { muxer?.stop() }
             runCatching { muxer?.release() }
         }
+    }
+
+    /**
+     * Verifies the OGG `OpusHead` header packet actually declares the expected channel count
+     * and channel mapping family so we never save a channel-mismatched file.
+     */
+    internal fun hasValidOpusHead(
+        oggBytes: ByteArray,
+        expectedChannels: Int,
+        expectedMapping: Int,
+    ): Boolean {
+        val magic = "OpusHead".toByteArray(Charsets.US_ASCII)
+        val searchLimit = minOf(oggBytes.size - 19, 128)
+        for (i in 0..searchLimit) {
+            var match = true
+            for (j in magic.indices) {
+                if (oggBytes[i + j] != magic[j]) {
+                    match = false
+                    break
+                }
+            }
+            if (match) {
+                val version = oggBytes[i + 8].toInt() and 0xFF
+                val channels = oggBytes[i + 9].toInt() and 0xFF
+                val mapping = oggBytes[i + 18].toInt() and 0xFF
+                return version == 1 && channels == expectedChannels && mapping == expectedMapping
+            }
+        }
+        return false
     }
 
     /**

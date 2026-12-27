@@ -60,6 +60,20 @@ class HapticAndMuxerTest {
         assertEquals(recomputed, storedCrc)
     }
 
+    @Test
+    fun hasValidOpusHeadRejectsMismatchedChannelCount() {
+        val fakeHeader = ByteArray(64)
+        val magic = "OpusHead".toByteArray(Charsets.US_ASCII)
+        System.arraycopy(magic, 0, fakeHeader, 28, magic.size)
+        fakeHeader[28 + 8] = 1 // version 1
+        fakeHeader[28 + 9] = 1 // channels = 1 (buggy MediaMuxer output)
+        fakeHeader[28 + 18] = 0 // mapping = 0
+
+        org.junit.Assert.assertFalse(OggHapticMuxer.hasValidOpusHead(fakeHeader, expectedChannels = 3, expectedMapping = 1))
+        org.junit.Assert.assertFalse(OggHapticMuxer.hasValidOpusHead(fakeHeader, expectedChannels = 2, expectedMapping = 0))
+        assertTrue(OggHapticMuxer.hasValidOpusHead(fakeHeader, expectedChannels = 1, expectedMapping = 0))
+    }
+
     private fun buildSyntheticOpusTagsPacket(vendor: String, comments: List<String>): ByteArray {
         val out = ByteArrayOutputStream()
         out.write("OpusTags".toByteArray(Charsets.US_ASCII))

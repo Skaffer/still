@@ -58,7 +58,7 @@ class SoundPreviewPlayer {
         progressJob = scope.launch {
             while (_isPlaying.value) {
                 val elapsed = (System.currentTimeMillis() - startedAt)
-                if (!loop && elapsed >= durationMs) {
+                if (!loop && elapsed >= durationMs + 80) {
                     stop()
                     break
                 }
