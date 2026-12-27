@@ -40,6 +40,7 @@ data class StillSettingsSnapshot(
     val launcherHiddenApps: Set<String> = emptySet(),
     val launcherShowMonochromeIcons: Boolean = false,
     val launcherRssFeeds: List<RssFeedSource> = emptyList(),
+    val launcherAppLaunchCounts: Map<String, Int> = emptyMap(),
     val launcherShowSecondsOrAlarm: Boolean = true,
     val glanceShowWeather: Boolean = true,
     val glanceShowCalendar: Boolean = true,
@@ -79,6 +80,7 @@ class StillPreferences(private val context: Context) {
         val LAUNCHER_HIDDEN = stringPreferencesKey("launcher_hidden")
         val LAUNCHER_MONO_ICONS = booleanPreferencesKey("launcher_mono_icons")
         val LAUNCHER_RSS_FEEDS = stringPreferencesKey("launcher_rss_feeds")
+        val LAUNCHER_LAUNCH_COUNTS = stringPreferencesKey("launcher_launch_counts")
         val GLANCE_SHOW_WEATHER = booleanPreferencesKey("glance_show_weather")
         val GLANCE_SHOW_CALENDAR = booleanPreferencesKey("glance_show_calendar")
         val GLANCE_SHOW_MEDIA = booleanPreferencesKey("glance_show_media")
@@ -126,6 +128,10 @@ class StillPreferences(private val context: Context) {
             runCatching { json.decodeFromString<List<RssFeedSource>>(it) }.getOrNull()
         } ?: emptyList()
 
+        val launchCounts = prefs[Keys.LAUNCHER_LAUNCH_COUNTS]?.let {
+            runCatching { json.decodeFromString<Map<String, Int>>(it) }.getOrNull()
+        } ?: emptyMap()
+
         StillSettingsSnapshot(
             activeLiveWallpaper = wp,
             lastSavedWallpaper = savedWp,
@@ -144,6 +150,7 @@ class StillPreferences(private val context: Context) {
             launcherHiddenApps = hidden,
             launcherShowMonochromeIcons = prefs[Keys.LAUNCHER_MONO_ICONS] ?: false,
             launcherRssFeeds = rssFeeds,
+            launcherAppLaunchCounts = launchCounts,
             glanceShowWeather = prefs[Keys.GLANCE_SHOW_WEATHER] ?: true,
             glanceShowCalendar = prefs[Keys.GLANCE_SHOW_CALENDAR] ?: true,
             glanceShowMedia = prefs[Keys.GLANCE_SHOW_MEDIA] ?: true,
@@ -253,6 +260,29 @@ class StillPreferences(private val context: Context) {
     suspend fun setLauncherRssFeeds(feeds: List<RssFeedSource>) {
         context.stillDataStore.edit { prefs ->
             prefs[Keys.LAUNCHER_RSS_FEEDS] = json.encodeToString(feeds.distinctBy { it.url })
+        }
+    }
+
+    suspend fun recordLauncherAppLaunch(packageName: String) {
+        if (packageName.isBlank()) return
+        context.stillDataStore.edit { prefs ->
+            val current = prefs[Keys.LAUNCHER_LAUNCH_COUNTS]?.let {
+                runCatching { json.decodeFromString<Map<String, Int>>(it) }.getOrNull()
+            }?.toMutableMap() ?: mutableMapOf()
+            current[packageName] = (current[packageName] ?: 0) + 1
+            // Keep map bounded cleanly to top 80 packages
+            val trimmed = if (current.size > 80) {
+                current.entries.sortedByDescending { it.value }.take(80).associate { it.key to it.value }
+            } else {
+                current
+            }
+            prefs[Keys.LAUNCHER_LAUNCH_COUNTS] = json.encodeToString(trimmed)
+        }
+    }
+
+    suspend fun clearLauncherLaunchCounts() {
+        context.stillDataStore.edit { prefs ->
+            prefs.remove(Keys.LAUNCHER_LAUNCH_COUNTS)
         }
     }
 

@@ -8,9 +8,12 @@ import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -86,6 +89,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -94,10 +98,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -152,6 +160,7 @@ fun StillLauncherScreen(
     onToggleFavorite: (String) -> Unit,
     onToggleHidden: (String) -> Unit,
     onToggleMonochromeIcons: (Boolean) -> Unit,
+    onClearLaunchHistory: () -> Unit,
     onToggleGlanceWeather: (Boolean) -> Unit,
     onToggleGlanceCalendar: (Boolean) -> Unit,
     onToggleGlanceMedia: (Boolean) -> Unit,
@@ -182,10 +191,37 @@ fun StillLauncherScreen(
 
     val pagerState = rememberPagerState(initialPage = 1, pageCount = { 2 })
     var showDrawer by remember { mutableStateOf(false) }
+    var drawerPullFraction by remember { mutableFloatStateOf(0f) }
     var focusSearchOnOpen by remember { mutableStateOf(false) }
     var showHomeMenu by remember { mutableStateOf(false) }
     var showAddFeedDialog by remember { mutableStateOf(false) }
     var actionMenuApp by remember { mutableStateOf<InstalledApp?>(null) }
+
+    // Smoothly hide Home foreground text whenever the translucent Drawer or Briefing is open
+    // (only the live Still wallpaper stays glowing behind the tinted glass!)
+    val targetHomeAlpha = when {
+        showDrawer -> drawerPullFraction.coerceIn(0f, 1f)
+        pagerState.currentPage == 0 -> 0f
+        else -> (1f - (-pagerState.currentPageOffsetFraction).coerceIn(0f, 1f))
+    }
+    val homeContentAlpha by animateFloatAsState(
+        targetValue = targetHomeAlpha,
+        animationSpec = tween(durationMillis = if (drawerPullFraction > 0.01f) 0 else 180),
+        label = "home_content_alpha",
+    )
+
+    val frequentApps = remember(installedApps, settings.launcherAppLaunchCounts, settings.launcherFavorites, settings.launcherHiddenApps) {
+        val counts = settings.launcherAppLaunchCounts
+        if (counts.isEmpty()) emptyList()
+        else {
+            val favs = settings.launcherFavorites.toSet()
+            val hidden = settings.launcherHiddenApps
+            installedApps
+                .filter { it.packageName !in favs && it.packageName !in hidden && (counts[it.packageName] ?: 0) > 0 }
+                .sortedByDescending { counts[it.packageName] ?: 0 }
+                .take(4)
+        }
+    }
 
     var timeText by remember { mutableStateOf("") }
     var dateText by remember { mutableStateOf("") }
@@ -215,12 +251,17 @@ fun StillLauncherScreen(
     LaunchedEffect(returnHomeSignal) {
         if (returnHomeSignal > 0) {
             showDrawer = false
+            drawerPullFraction = 0f
             showHomeMenu = false
             actionMenuApp = null
             if (pagerState.currentPage != 1) {
                 pagerState.animateScrollToPage(1)
             }
         }
+    }
+
+    LaunchedEffect(showDrawer) {
+        if (!showDrawer) drawerPullFraction = 0f
     }
 
     val favoriteApps = remember(installedApps, settings.launcherFavorites) {
@@ -233,6 +274,7 @@ fun StillLauncherScreen(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = 1,
+            userScrollEnabled = !showDrawer,
         ) { page ->
             when (page) {
                 0 -> StillBriefingPage(
@@ -259,6 +301,7 @@ fun StillLauncherScreen(
                 )
 
                 1 -> StillHomePage(
+                    contentAlpha = homeContentAlpha,
                     wallpaperStyle = settings.activeLiveWallpaper.style,
                     tiltOffset = tiltOffset,
                     timeText = timeText,
@@ -316,14 +359,15 @@ fun StillLauncherScreen(
             }
         }
 
-        // Translucent frosted palette-tinted App Drawer overlay
+        // Translucent frosted palette-tinted App Drawer overlay (Home text hidden behind!)
         AnimatedVisibility(
             visible = showDrawer,
-            enter = fadeIn() + slideInVertically { it / 6 },
-            exit = fadeOut() + slideOutVertically { it / 6 },
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 8 },
+            exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 8 },
         ) {
             StillAppDrawerOverlay(
                 installedApps = installedApps,
+                frequentApps = frequentApps,
                 favoritePackages = settings.launcherFavorites.toSet(),
                 hiddenPackages = settings.launcherHiddenApps,
                 unreadPackages = unreadPackages,
@@ -335,8 +379,13 @@ fun StillLauncherScreen(
                 accent = accent,
                 overlayBg = glassBg,
                 hairline = hairline,
-                onDismiss = { showDrawer = false },
+                onPullProgressChanged = { frac -> drawerPullFraction = frac },
+                onDismiss = {
+                    drawerPullFraction = 0f
+                    showDrawer = false
+                },
                 onLaunchApp = { app ->
+                    drawerPullFraction = 0f
                     showDrawer = false
                     onOpenApp(app)
                 },
@@ -437,6 +486,12 @@ fun StillLauncherScreen(
 
                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(hairline))
                 SheetToggleRow("Monochrome app icons", "Subtle tinted icons beside favorite names", settings.launcherShowMonochromeIcons, ink, inkMuted, onToggleMonochromeIcons)
+                if (settings.launcherAppLaunchCounts.isNotEmpty()) {
+                    SheetActionRow("Clear frequent apps history", "Resets the local Frequent row in the App Drawer", ink, inkMuted) {
+                        onClearLaunchHistory()
+                        showHomeMenu = false
+                    }
+                }
                 Spacer(modifier = Modifier.height(22.dp))
             }
         }
@@ -560,6 +615,7 @@ fun StillLauncherScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StillHomePage(
+    contentAlpha: Float,
     wallpaperStyle: WallpaperStyle,
     tiltOffset: Pair<Float, Float>,
     timeText: String,
@@ -657,7 +713,8 @@ private fun StillHomePage(
             }
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 28.dp),
+            .padding(horizontal = 28.dp)
+            .graphicsLayer { alpha = contentAlpha },
     ) {
         // Ultra-thin Watch-Face header + customizable At a Glance (subtle floating tilt depth)
         Column(
@@ -887,6 +944,7 @@ private fun StillHomePage(
 @Composable
 private fun StillAppDrawerOverlay(
     installedApps: List<InstalledApp>,
+    frequentApps: List<InstalledApp>,
     favoritePackages: Set<String>,
     hiddenPackages: Set<String>,
     unreadPackages: Set<String>,
@@ -898,6 +956,7 @@ private fun StillAppDrawerOverlay(
     accent: Color,
     overlayBg: Color,
     hairline: Color,
+    onPullProgressChanged: (Float) -> Unit,
     onDismiss: () -> Unit,
     onLaunchApp: (InstalledApp) -> Unit,
     onLongPressApp: (InstalledApp) -> Unit,
@@ -910,6 +969,72 @@ private fun StillAppDrawerOverlay(
     var scrubLetter by remember { mutableStateOf<Char?>(null) }
     var scrubberHeightPx by remember { mutableFloatStateOf(1f) }
     val view = LocalView.current
+
+    // Interactive elastic pull-down-to-close state when scrolled to top of app list
+    val dismissThresholdPx = 155f
+    var pullDownRaw by remember { mutableFloatStateOf(0f) }
+    var triggeredHaptic by remember { mutableStateOf(false) }
+    val pullVisualOffset by animateFloatAsState(
+        targetValue = pullDownRaw * 0.58f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "drawer_pull_offset",
+    )
+    val drawerAlpha = (1f - (pullDownRaw / (dismissThresholdPx * 1.65f))).coerceIn(0.18f, 1f)
+
+    LaunchedEffect(pullDownRaw) {
+        onPullProgressChanged((pullDownRaw / (dismissThresholdPx * 1.35f)).coerceIn(0f, 1f))
+    }
+
+    val nestedScrollConnection = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (pullDownRaw > 0f && available.y < 0f) {
+                    val consumed = maxOf(-pullDownRaw, available.y)
+                    pullDownRaw = (pullDownRaw + consumed).coerceAtLeast(0f)
+                    if (pullDownRaw < dismissThresholdPx) triggeredHaptic = false
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                if (source == NestedScrollSource.UserInput && atTop && available.y > 0f) {
+                    pullDownRaw = (pullDownRaw + available.y).coerceAtMost(320f)
+                    if (pullDownRaw >= dismissThresholdPx && !triggeredHaptic) {
+                        triggeredHaptic = true
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (pullDownRaw >= dismissThresholdPx || (pullDownRaw > 45f && available.y > 900f)) {
+                    onDismiss()
+                    return available
+                }
+                pullDownRaw = 0f
+                triggeredHaptic = false
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (pullDownRaw >= dismissThresholdPx) {
+                    onDismiss()
+                } else {
+                    pullDownRaw = 0f
+                    triggeredHaptic = false
+                }
+                return Velocity.Zero
+            }
+        }
+    }
 
     LaunchedEffect(autoFocusSearch) {
         if (autoFocusSearch) {
@@ -945,10 +1070,11 @@ private fun StillAppDrawerOverlay(
         }
     }
 
-    val letterToIndex = remember(groupedRows) {
+    val letterToIndex = remember(groupedRows, frequentApps, query) {
+        val headerOffset = if (query.isEmpty() && frequentApps.isNotEmpty()) 1 else 0
         buildMap {
             groupedRows.forEachIndexed { idx, row ->
-                if (row is DrawerRow.Header) put(row.letter, idx)
+                if (row is DrawerRow.Header) put(row.letter, idx + headerOffset)
             }
         }
     }
@@ -956,58 +1082,176 @@ private fun StillAppDrawerOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                alpha = drawerAlpha
+                translationY = pullVisualOffset
+            }
             .background(overlayBg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Row(
+            // Pull handle + search bar (dragging down on the header also closes elastically!)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(Icons.Outlined.Search, contentDescription = null, tint = inkSubtle, modifier = Modifier.size(18.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text("Search apps…", color = inkSubtle, fontSize = 16.sp, fontWeight = FontWeight.Light)
-                    }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(color = ink, fontSize = 16.sp, fontWeight = FontWeight.Normal),
-                        cursorBrush = SolidColor(accent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = {
-                            filtered.firstOrNull()?.let(onLaunchApp)
-                        }),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester),
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        if (query.isNotEmpty()) query = "" else onDismiss()
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                if (pullDownRaw >= dismissThresholdPx) onDismiss()
+                                else {
+                                    pullDownRaw = 0f
+                                    triggeredHaptic = false
+                                }
+                            },
+                            onDragCancel = {
+                                pullDownRaw = 0f
+                                triggeredHaptic = false
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                if (dragAmount > 0f || pullDownRaw > 0f) {
+                                    change.consume()
+                                    pullDownRaw = (pullDownRaw + dragAmount).coerceIn(0f, 320f)
+                                    if (pullDownRaw >= dismissThresholdPx && !triggeredHaptic) {
+                                        triggeredHaptic = true
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    } else if (pullDownRaw < dismissThresholdPx) {
+                                        triggeredHaptic = false
+                                    }
+                                }
+                            },
+                        )
                     },
-                    modifier = Modifier.size(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 10.dp, bottom = 2.dp)
+                        .width(34.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(inkMuted.copy(alpha = if (pullDownRaw >= dismissThresholdPx) 0.85f else 0.32f))
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Close", tint = inkMuted, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Search, contentDescription = null, tint = inkSubtle, modifier = Modifier.size(18.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text("Search apps…", color = inkSubtle, fontSize = 16.sp, fontWeight = FontWeight.Light)
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = ink, fontSize = 16.sp, fontWeight = FontWeight.Normal),
+                            cursorBrush = SolidColor(accent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = {
+                                filtered.firstOrNull()?.let(onLaunchApp)
+                            }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (query.isNotEmpty()) query = "" else onDismiss()
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close", tint = inkMuted, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
 
             Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(hairline))
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .nestedScroll(nestedScrollConnection),
+            ) {
                 LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(start = 24.dp, end = 44.dp, top = 12.dp, bottom = 36.dp),
+                    contentPadding = PaddingValues(start = 24.dp, end = 44.dp, top = 16.dp, bottom = 36.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    // 100% local on-device Frequent strip at top of App Drawer
+                    if (query.isEmpty() && frequentApps.isNotEmpty()) {
+                        item(key = "frequent_strip") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "FREQUENT",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 1.6.sp,
+                                    ),
+                                    color = inkSubtle,
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    frequentApps.forEach { app ->
+                                        val hasUnread = app.packageName in unreadPackages
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(100.dp))
+                                                .background(ink.copy(alpha = 0.06f))
+                                                .border(
+                                                    1.dp,
+                                                    if (hasUnread) accent.copy(alpha = 0.55f) else hairline,
+                                                    RoundedCornerShape(100.dp),
+                                                )
+                                                .combinedClickable(
+                                                    onClick = { onLaunchApp(app) },
+                                                    onLongClick = { onLongPressApp(app) },
+                                                )
+                                                .padding(horizontal = 13.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            if (showMonochromeIcons && app.icon != null) {
+                                                MonochromeAppIcon(drawable = app.icon, tint = ink, sizeDp = 15)
+                                            }
+                                            Text(
+                                                text = app.label,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Light,
+                                                color = ink,
+                                                maxLines = 1,
+                                            )
+                                            if (hasUnread) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(accent)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     items(groupedRows) { row ->
                         when (row) {
                             is DrawerRow.Header -> {

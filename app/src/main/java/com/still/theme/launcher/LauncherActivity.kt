@@ -159,7 +159,12 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
                             )
                         }
                     },
-                    onOpenApp = { app -> InstalledAppsRepository.launchApp(this@LauncherActivity, app) },
+                    onOpenApp = { app ->
+                        val ok = InstalledAppsRepository.launchApp(this@LauncherActivity, app)
+                        if (ok) {
+                            lifecycleScope.launch { prefs.recordLauncherAppLaunch(app.packageName) }
+                        }
+                    },
                     onOpenAppInfo = { pkg -> InstalledAppsRepository.openAppInfo(this@LauncherActivity, pkg) },
                     onOpenGemini = { InstalledAppsRepository.openGemini(this@LauncherActivity) },
                     onOpenCalendar = { eventId -> InstalledAppsRepository.openCalendar(this@LauncherActivity, eventId) },
@@ -213,6 +218,9 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
                     },
                     onToggleMonochromeIcons = { enabled ->
                         lifecycleScope.launch { prefs.setLauncherShowMonochromeIcons(enabled) }
+                    },
+                    onClearLaunchHistory = {
+                        lifecycleScope.launch { prefs.clearLauncherLaunchCounts() }
                     },
                     onToggleGlanceWeather = { enabled ->
                         lifecycleScope.launch {
