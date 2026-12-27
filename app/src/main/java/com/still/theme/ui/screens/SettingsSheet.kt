@@ -22,9 +22,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import android.content.Intent
 import com.still.theme.BuildConfig
 import com.still.theme.core.storage.StillSettingsSnapshot
+import com.still.theme.launcher.InstalledAppsRepository
+import com.still.theme.launcher.LauncherActivity
 import com.still.theme.platform.DownloadState
 import com.still.theme.platform.UpdateCheckResult
 import com.still.theme.ui.StillViewModel
@@ -40,6 +44,8 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
 ) {
     val c = StillThemeDefaults.colors
+    val context = LocalContext.current
+    val isDefaultHome = remember { InstalledAppsRepository.isDefaultHome(context) }
     val updateState by viewModel.updateCheckState.collectAsState()
     val downloadState by viewModel.downloadState.collectAsState()
     val isChecking by viewModel.isCheckingUpdate.collectAsState()
@@ -181,6 +187,36 @@ fun SettingsSheet(
                     Text(dl.message, style = MaterialTheme.typography.bodyMedium, color = c.warning)
                 }
                 null -> Unit
+            }
+
+            HairlineDivider()
+            Text("STILL HOME (LAUNCHER)", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Text(
+                if (isDefaultHome) "Still Home is currently your default launcher. Use Switch Launcher anytime to return to Pixel Launcher."
+                else "Use Still as a minimalist, wallpaper-first Home Screen with a typography favorites list, swipe-up drawer, and private RSS Briefing.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.inkMuted,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MonochromeButton(
+                    text = "Preview Home",
+                    onClick = {
+                        onDismiss()
+                        context.startActivity(
+                            Intent(context, LauncherActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    },
+                    outlined = true,
+                    modifier = Modifier.weight(1f),
+                )
+                MonochromeButton(
+                    text = if (isDefaultHome) "Switch Launcher" else "Set Default",
+                    onClick = { InstalledAppsRepository.openDefaultHomeSettings(context) },
+                    modifier = Modifier.weight(1f),
+                )
             }
 
             HairlineDivider()

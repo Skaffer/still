@@ -56,7 +56,10 @@ import com.still.theme.ui.screens.WatchStudioScreen
 import com.still.theme.ui.theme.StillThemeDefaults
 
 @Composable
-fun StillApp(viewModel: StillViewModel) {
+fun StillApp(
+    viewModel: StillViewModel,
+    openAmbientSignal: Int = 0,
+) {
     val c = StillThemeDefaults.colors
     val selectedTab by viewModel.selectedTab.collectAsState()
     val activePack by viewModel.activePack.collectAsState()
@@ -72,6 +75,10 @@ fun StillApp(viewModel: StillViewModel) {
     val pendingWrite by viewModel.pendingWriteSettings.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showAmbient by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openAmbientSignal) {
+        if (openAmbientSignal > 0) showAmbient = true
+    }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { msg ->

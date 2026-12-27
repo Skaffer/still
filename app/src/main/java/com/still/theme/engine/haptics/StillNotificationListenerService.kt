@@ -12,12 +12,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
  * Privacy-minimal opt-in NotificationListenerService:
- * ONLY checks package name (never reads notification title, text, or content) to play custom haptic patterns.
+ * ONLY checks package name (never reads notification title, text, or content) to play custom haptic patterns
+ * and expose subtle unread indicator dots on Still Launcher.
  */
 class StillNotificationListenerService : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -31,7 +35,13 @@ class StillNotificationListenerService : NotificationListenerService() {
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        refreshUnreadPackages()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        refreshUnreadPackages()
         val pkg = sbn.packageName
         if (pkg == packageName) return
         val notif = sbn.notification ?: return
@@ -57,6 +67,27 @@ class StillNotificationListenerService : NotificationListenerService() {
         }
     }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        refreshUnreadPackages()
+    }
+
+    private fun refreshUnreadPackages() {
+        runCatching {
+            val active = activeNotifications ?: emptyArray()
+            val pkgs = buildSet {
+                for (n in active) {
+                    val pkg = n.packageName ?: continue
+                    if (pkg == packageName) continue
+                    val notif = n.notification ?: continue
+                    if ((notif.flags and Notification.FLAG_ONGOING_EVENT) != 0) continue
+                    if ((notif.flags and Notification.FLAG_GROUP_SUMMARY) != 0) continue
+                    add(pkg)
+                }
+            }
+            _unreadPackages.value = pkgs
+        }
+    }
+
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
@@ -64,6 +95,8 @@ class StillNotificationListenerService : NotificationListenerService() {
 
     companion object {
         private const val DEBOUNCE_MS = 1200L
+        private val _unreadPackages = MutableStateFlow<Set<String>>(emptySet())
+        val unreadPackages: StateFlow<Set<String>> = _unreadPackages.asStateFlow()
 
         fun isPermissionGranted(context: Context): Boolean =
             NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)

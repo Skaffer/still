@@ -1,0 +1,1237 @@
+package com.still.theme.launcher
+
+import android.app.AlarmManager
+import android.content.Context
+import android.graphics.drawable.Drawable
+import android.os.BatteryManager
+import android.text.format.DateFormat
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowOutward
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
+import com.still.theme.core.model.MinimalPalettes
+import com.still.theme.core.storage.StillSettingsSnapshot
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val ALPHA_LETTERS = ('A'..'Z').toList() + '#'
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun StillLauncherScreen(
+    settings: StillSettingsSnapshot,
+    installedApps: List<InstalledApp>,
+    unreadPackages: Set<String>,
+    articles: List<BriefingArticle>,
+    isRefreshingBriefing: Boolean,
+    briefingError: String?,
+    returnHomeSignal: Int,
+    onForwardWallpaperTap: (Float, Float) -> Unit,
+    onOpenApp: (InstalledApp) -> Unit,
+    onOpenAppInfo: (String) -> Unit,
+    onOpenCamera: () -> Unit,
+    onOpenGoogleDiscover: () -> Unit,
+    onOpenExternalUrl: (String) -> Unit,
+    onExpandNotifications: () -> Unit,
+    onOpenAmbient: () -> Unit,
+    onOpenStudio: () -> Unit,
+    onOpenDefaultHomeSettings: () -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onToggleHidden: (String) -> Unit,
+    onToggleMonochromeIcons: (Boolean) -> Unit,
+    onAddRssFeed: (String, String) -> Unit,
+    onRemoveRssFeed: (String) -> Unit,
+    onRefreshBriefing: () -> Unit,
+) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+
+    val palette = MinimalPalettes.byId(settings.activeLiveWallpaper.paletteId)
+    val isDark = palette.isDark
+    val ink = if (isDark) Color(0xFFF3EFE8) else Color(0xFF151513)
+    val inkMuted = if (isDark) Color(0xFFB4AEA4) else Color(0xFF56524B)
+    val inkSubtle = if (isDark) Color(0xFF7D786F) else Color(0xFF8A857C)
+    val accent = Color(0xFF000000L or palette.accentHex)
+    val overlayBg = if (isDark) Color(0xE80A0A09) else Color(0xEDF6F4EF)
+    val cardBg = if (isDark) Color(0xFF141412) else Color(0xFFFFFFFF)
+    val hairline = if (isDark) Color(0x28FFFFFF) else Color(0x1E000000)
+    val textShadow = if (isDark) Shadow(Color.Black.copy(alpha = 0.55f), blurRadius = 10f) else Shadow.None
+
+    val pagerState = rememberPagerState(initialPage = 1, pageCount = { 2 })
+    var showDrawer by remember { mutableStateOf(false) }
+    var focusSearchOnOpen by remember { mutableStateOf(false) }
+    var showHomeMenu by remember { mutableStateOf(false) }
+    var showAddFeedDialog by remember { mutableStateOf(false) }
+    var actionMenuApp by remember { mutableStateOf<InstalledApp?>(null) }
+
+    // Clock, date, battery, and next alarm ticker
+    var timeText by remember { mutableStateOf("") }
+    var dateText by remember { mutableStateOf("") }
+    var batteryPct by remember { mutableIntStateOf(-1) }
+    var nextAlarmText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val dateFmt = SimpleDateFormat("EEE · MMM d", Locale.getDefault())
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+        while (true) {
+            val now = Date()
+            val is24 = DateFormat.is24HourFormat(context)
+            val timeFmt = SimpleDateFormat(if (is24) "HH:mm" else "h:mm", Locale.getDefault())
+            timeText = timeFmt.format(now)
+            dateText = dateFmt.format(now).uppercase(Locale.getDefault())
+            batteryPct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+            nextAlarmText = runCatching {
+                val info = am?.nextAlarmClock ?: return@runCatching null
+                val aFmt = SimpleDateFormat(if (is24) "HH:mm" else "h:mm a", Locale.getDefault())
+                aFmt.format(Date(info.triggerTime))
+            }.getOrNull()
+            delay(5000L)
+        }
+    }
+
+    LaunchedEffect(returnHomeSignal) {
+        if (returnHomeSignal > 0) {
+            showDrawer = false
+            showHomeMenu = false
+            actionMenuApp = null
+            if (pagerState.currentPage != 1) {
+                pagerState.animateScrollToPage(1)
+            }
+        }
+    }
+
+    val favoriteApps = remember(installedApps, settings.launcherFavorites) {
+        val byPkg = installedApps.associateBy { it.packageName }
+        settings.launcherFavorites.mapNotNull { byPkg[it] }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1,
+        ) { page ->
+            when (page) {
+                0 -> StillBriefingPage(
+                    dateText = dateText,
+                    batteryPct = batteryPct,
+                    nextAlarmText = nextAlarmText,
+                    feeds = settings.launcherRssFeeds,
+                    articles = articles,
+                    isRefreshing = isRefreshingBriefing,
+                    errorText = briefingError,
+                    ink = ink,
+                    inkMuted = inkMuted,
+                    inkSubtle = inkSubtle,
+                    accent = accent,
+                    overlayBg = overlayBg,
+                    cardBg = cardBg,
+                    hairline = hairline,
+                    onAddFeedClick = { showAddFeedDialog = true },
+                    onQuickAddSuggestion = { suggestion -> onAddRssFeed(suggestion.url, suggestion.title) },
+                    onRemoveFeed = onRemoveRssFeed,
+                    onRefresh = onRefreshBriefing,
+                    onOpenArticle = { url -> if (url.isNotBlank()) onOpenExternalUrl(url) },
+                    onOpenDiscover = onOpenGoogleDiscover,
+                )
+
+                1 -> StillHomePage(
+                    timeText = timeText,
+                    dateText = dateText,
+                    batteryPct = batteryPct,
+                    nextAlarmText = nextAlarmText,
+                    favoriteApps = favoriteApps,
+                    unreadPackages = unreadPackages,
+                    showMonochromeIcons = settings.launcherShowMonochromeIcons,
+                    hasBriefingFeeds = settings.launcherRssFeeds.isNotEmpty(),
+                    ink = ink,
+                    inkMuted = inkMuted,
+                    inkSubtle = inkSubtle,
+                    accent = accent,
+                    textShadow = textShadow,
+                    onEmptyTap = { x, y -> onForwardWallpaperTap(x, y) },
+                    onEmptyDoubleTap = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onOpenAmbient()
+                    },
+                    onEmptyLongPress = {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        showHomeMenu = true
+                    },
+                    onSwipeUp = {
+                        focusSearchOnOpen = false
+                        showDrawer = true
+                    },
+                    onSwipeDown = onExpandNotifications,
+                    onOpenApp = onOpenApp,
+                    onLongPressApp = { app ->
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        actionMenuApp = app
+                    },
+                    onSearchClick = {
+                        focusSearchOnOpen = true
+                        showDrawer = true
+                    },
+                    onCameraClick = onOpenCamera,
+                    onBriefingCueClick = {
+                        scope.launch { pagerState.animateScrollToPage(0) }
+                    },
+                )
+            }
+        }
+
+        // Slide-up frosted minimalist App Drawer
+        AnimatedVisibility(
+            visible = showDrawer,
+            enter = fadeIn() + slideInVertically { it / 6 },
+            exit = fadeOut() + slideOutVertically { it / 6 },
+        ) {
+            StillAppDrawerOverlay(
+                installedApps = installedApps,
+                favoritePackages = settings.launcherFavorites.toSet(),
+                hiddenPackages = settings.launcherHiddenApps,
+                unreadPackages = unreadPackages,
+                showMonochromeIcons = settings.launcherShowMonochromeIcons,
+                autoFocusSearch = focusSearchOnOpen,
+                ink = ink,
+                inkMuted = inkMuted,
+                inkSubtle = inkSubtle,
+                accent = accent,
+                overlayBg = overlayBg,
+                hairline = hairline,
+                onDismiss = { showDrawer = false },
+                onLaunchApp = { app ->
+                    showDrawer = false
+                    onOpenApp(app)
+                },
+                onLongPressApp = { app ->
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    actionMenuApp = app
+                },
+            )
+        }
+    }
+
+    // Long-press empty space Home Menu
+    if (showHomeMenu) {
+        ModalBottomSheet(
+            onDismissRequest = { showHomeMenu = false },
+            containerColor = cardBg,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("STILL HOME", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp), color = inkSubtle)
+                SheetActionRow("Open Still Studio", "Wallpapers, sounds, haptics & watch", ink, inkMuted) {
+                    showHomeMenu = false
+                    onOpenStudio()
+                }
+                SheetActionRow("Open Ambient / Focus", "Drifting OLED clock, timer & breathing", ink, inkMuted) {
+                    showHomeMenu = false
+                    onOpenAmbient()
+                }
+                SheetActionRow("Manage Briefing Feeds", "${settings.launcherRssFeeds.size} RSS source(s) configured", ink, inkMuted) {
+                    showHomeMenu = false
+                    showAddFeedDialog = true
+                }
+                SheetActionRow("Switch Default Launcher", "Return to Pixel Launcher anytime", ink, inkMuted) {
+                    showHomeMenu = false
+                    onOpenDefaultHomeSettings()
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Monochrome app icons", style = MaterialTheme.typography.bodyLarge, color = ink)
+                        Text("Show subtle tinted icons next to favorite names", style = MaterialTheme.typography.bodySmall, color = inkMuted)
+                    }
+                    Switch(
+                        checked = settings.launcherShowMonochromeIcons,
+                        onCheckedChange = onToggleMonochromeIcons,
+                    )
+                }
+                Spacer(modifier = Modifier.height(22.dp))
+            }
+        }
+    }
+
+    // Per-app long-press sheet
+    actionMenuApp?.let { app ->
+        val isFav = app.packageName in settings.launcherFavorites
+        val isHidden = app.packageName in settings.launcherHiddenApps
+        ModalBottomSheet(
+            onDismissRequest = { actionMenuApp = null },
+            containerColor = cardBg,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(app.label, style = MaterialTheme.typography.titleLarge, color = ink)
+                Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = inkSubtle)
+                Spacer(modifier = Modifier.height(4.dp))
+                SheetActionRow(
+                    title = if (isFav) "Remove from Home" else "Pin to Home",
+                    subtitle = if (isFav) "Keep in App Drawer only" else "Show in your minimal favorites list",
+                    ink = ink,
+                    inkMuted = inkMuted,
+                ) {
+                    onToggleFavorite(app.packageName)
+                    actionMenuApp = null
+                }
+                SheetActionRow(
+                    title = if (isHidden) "Unhide app" else "Hide from App Drawer",
+                    subtitle = if (isHidden) "Restore to alphabetical drawer" else "Accessible via 'Show hidden' in drawer",
+                    ink = ink,
+                    inkMuted = inkMuted,
+                ) {
+                    onToggleHidden(app.packageName)
+                    actionMenuApp = null
+                }
+                SheetActionRow(
+                    title = "App Info",
+                    subtitle = "Storage, permissions & uninstall",
+                    ink = ink,
+                    inkMuted = inkMuted,
+                ) {
+                    onOpenAppInfo(app.packageName)
+                    actionMenuApp = null
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+    }
+
+    if (showAddFeedDialog) {
+        var urlInput by remember { mutableStateOf("") }
+        var titleInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddFeedDialog = false },
+            containerColor = cardBg,
+            title = { Text("Add RSS / Atom Feed", color = ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = urlInput,
+                        onValueChange = { urlInput = it },
+                        label = { Text("Feed URL") },
+                        placeholder = { Text("https://example.com/rss.xml") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = titleInput,
+                        onValueChange = { titleInput = it },
+                        label = { Text("Name (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (BriefingRssClient.OPTIONAL_SUGGESTIONS.any { s -> settings.launcherRssFeeds.none { it.url == s.url } }) {
+                        Text("OPTIONAL QUICK-ADD", style = MaterialTheme.typography.labelSmall, color = inkSubtle)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BriefingRssClient.OPTIONAL_SUGGESTIONS
+                                .filter { s -> settings.launcherRssFeeds.none { it.url == s.url } }
+                                .forEach { sug ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .border(1.dp, hairline, RoundedCornerShape(100.dp))
+                                            .clickable {
+                                                onAddRssFeed(sug.url, sug.title)
+                                                showAddFeedDialog = false
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Text("+ ${sug.title}", style = MaterialTheme.typography.labelSmall, color = ink)
+                                    }
+                                }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = urlInput.isNotBlank(),
+                    onClick = {
+                        onAddRssFeed(urlInput, titleInput)
+                        showAddFeedDialog = false
+                    },
+                ) { Text("Add", color = accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddFeedDialog = false }) { Text("Cancel", color = inkMuted) }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StillHomePage(
+    timeText: String,
+    dateText: String,
+    batteryPct: Int,
+    nextAlarmText: String?,
+    favoriteApps: List<InstalledApp>,
+    unreadPackages: Set<String>,
+    showMonochromeIcons: Boolean,
+    hasBriefingFeeds: Boolean,
+    ink: Color,
+    inkMuted: Color,
+    inkSubtle: Color,
+    accent: Color,
+    textShadow: Shadow,
+    onEmptyTap: (Float, Float) -> Unit,
+    onEmptyDoubleTap: () -> Unit,
+    onEmptyLongPress: () -> Unit,
+    onSwipeUp: () -> Unit,
+    onSwipeDown: () -> Unit,
+    onOpenApp: (InstalledApp) -> Unit,
+    onLongPressApp: (InstalledApp) -> Unit,
+    onSearchClick: () -> Unit,
+    onCameraClick: () -> Unit,
+    onBriefingCueClick: () -> Unit,
+) {
+    var accumulatedDrag by remember { mutableFloatStateOf(0f) }
+    var triggeredDrag by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { offset -> onEmptyTap(offset.x, offset.y) },
+                    onDoubleTap = { onEmptyDoubleTap() },
+                    onLongPress = { onEmptyLongPress() },
+                )
+            }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        accumulatedDrag = 0f
+                        triggeredDrag = false
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        if (triggeredDrag) return@detectVerticalDragGestures
+                        accumulatedDrag += dragAmount
+                        if (accumulatedDrag < -85f) {
+                            triggeredDrag = true
+                            onSwipeUp()
+                        } else if (accumulatedDrag > 105f) {
+                            triggeredDrag = true
+                            onSwipeDown()
+                        }
+                    },
+                )
+            }
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 28.dp),
+    ) {
+        // Ultra-thin Watch-Face-matched editorial clock header
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(top = 44.dp),
+        ) {
+            Text(
+                text = timeText.ifBlank { "10:09" },
+                style = TextStyle(
+                    color = ink,
+                    fontSize = 68.sp,
+                    fontWeight = FontWeight.Thin,
+                    fontFamily = FontFamily.SansSerif,
+                    letterSpacing = (-1.5).sp,
+                    shadow = textShadow,
+                ),
+            )
+            val metaParts = buildList {
+                if (dateText.isNotBlank()) add(dateText)
+                if (batteryPct in 0..100) add("$batteryPct%")
+                if (!nextAlarmText.isNullOrBlank()) add("⏰ $nextAlarmText")
+            }
+            Text(
+                text = metaParts.joinToString("  ·  "),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 2.0.sp,
+                    shadow = textShadow,
+                ),
+                color = inkMuted,
+            )
+        }
+
+        // Minimalist vertical typography favorites positioned in the quiet lower-middle third
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(top = 128.dp, bottom = 72.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            favoriteApps.forEach { app ->
+                val hasUnread = app.packageName in unreadPackages
+                Row(
+                    modifier = Modifier
+                        .combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onOpenApp(app) },
+                            onLongClick = { onLongPressApp(app) },
+                        )
+                        .padding(vertical = 2.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (showMonochromeIcons && app.icon != null) {
+                        MonochromeAppIcon(drawable = app.icon, tint = ink, sizeDp = 20)
+                    }
+                    Text(
+                        text = app.label,
+                        style = TextStyle(
+                            color = ink.copy(alpha = 0.94f),
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Light,
+                            fontFamily = FontFamily.SansSerif,
+                            letterSpacing = 0.4.sp,
+                            shadow = textShadow,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (hasUnread) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(accent)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Whisper-subtle Briefing edge cue on left side
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onBriefingCueClick,
+                )
+        ) { /* Swipe right opens Briefing */ }
+
+        // Quiet bottom corner affordances: Search & Camera
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(bottom = 18.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onSearchClick,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, ink.copy(alpha = 0.16f), CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = "Search apps",
+                    tint = ink.copy(alpha = 0.72f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            if (hasBriefingFeeds) {
+                Text(
+                    text = "← BRIEFING  ·  APPS ↑",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        letterSpacing = 1.6.sp,
+                        shadow = textShadow,
+                    ),
+                    color = inkSubtle.copy(alpha = 0.7f),
+                    modifier = Modifier.clickable(onClick = onBriefingCueClick),
+                )
+            }
+
+            IconButton(
+                onClick = onCameraClick,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .border(1.dp, ink.copy(alpha = 0.16f), CircleShape),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.PhotoCamera,
+                    contentDescription = "Open Camera",
+                    tint = ink.copy(alpha = 0.72f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun StillAppDrawerOverlay(
+    installedApps: List<InstalledApp>,
+    favoritePackages: Set<String>,
+    hiddenPackages: Set<String>,
+    unreadPackages: Set<String>,
+    showMonochromeIcons: Boolean,
+    autoFocusSearch: Boolean,
+    ink: Color,
+    inkMuted: Color,
+    inkSubtle: Color,
+    accent: Color,
+    overlayBg: Color,
+    hairline: Color,
+    onDismiss: () -> Unit,
+    onLaunchApp: (InstalledApp) -> Unit,
+    onLongPressApp: (InstalledApp) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var showHidden by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var scrubLetter by remember { mutableStateOf<Char?>(null) }
+    var scrubberHeightPx by remember { mutableFloatStateOf(1f) }
+    val view = LocalView.current
+
+    LaunchedEffect(autoFocusSearch) {
+        if (autoFocusSearch) {
+            delay(120L)
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    val filtered = remember(installedApps, query, hiddenPackages, showHidden) {
+        val q = query.trim().lowercase()
+        installedApps.filter { app ->
+            val hiddenOk = showHidden || app.packageName !in hiddenPackages
+            val queryOk = q.isEmpty() || fuzzyMatches(app.sortKey, q)
+            hiddenOk && queryOk
+        }
+    }
+
+    // Build flat list of section headers + apps so right-edge scrubber jumps cleanly
+    val groupedRows = remember(filtered, query) {
+        if (query.isNotBlank()) {
+            filtered.map { DrawerRow.AppItem(it) }
+        } else {
+            buildList<DrawerRow> {
+                var lastLetter: Char? = null
+                for (app in filtered) {
+                    val letter = app.sectionLetter
+                    if (letter != lastLetter) {
+                        add(DrawerRow.Header(letter))
+                        lastLetter = letter
+                    }
+                    add(DrawerRow.AppItem(app))
+                }
+            }
+        }
+    }
+
+    val letterToIndex = remember(groupedRows) {
+        buildMap {
+            groupedRows.forEachIndexed { idx, row ->
+                if (row is DrawerRow.Header) put(row.letter, idx)
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(overlayBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Minimalist search bar header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Outlined.Search, contentDescription = null, tint = inkSubtle, modifier = Modifier.size(18.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text("Search apps…", color = inkSubtle, fontSize = 16.sp, fontWeight = FontWeight.Light)
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = ink, fontSize = 16.sp, fontWeight = FontWeight.Normal),
+                        cursorBrush = SolidColor(accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = {
+                            filtered.firstOrNull()?.let(onLaunchApp)
+                        }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        if (query.isNotEmpty()) query = "" else onDismiss()
+                    },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(Icons.Outlined.Close, contentDescription = "Close", tint = inkMuted, modifier = Modifier.size(18.dp))
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(hairline)
+            )
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(start = 24.dp, end = 44.dp, top = 12.dp, bottom = 36.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(groupedRows) { row ->
+                        when (row) {
+                            is DrawerRow.Header -> {
+                                Text(
+                                    text = row.letter.toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 1.5.sp,
+                                    ),
+                                    color = accent.copy(alpha = 0.85f),
+                                    modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+                                )
+                            }
+                            is DrawerRow.AppItem -> {
+                                val app = row.app
+                                val isFav = app.packageName in favoritePackages
+                                val hasUnread = app.packageName in unreadPackages
+                                val isHidden = app.packageName in hiddenPackages
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .combinedClickable(
+                                            onClick = { onLaunchApp(app) },
+                                            onLongClick = { onLongPressApp(app) },
+                                        )
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    if (showMonochromeIcons && app.icon != null) {
+                                        MonochromeAppIcon(drawable = app.icon, tint = ink, sizeDp = 22)
+                                    }
+                                    Text(
+                                        text = app.label,
+                                        color = if (isHidden) inkSubtle else ink,
+                                        fontSize = 18.sp,
+                                        fontWeight = if (isFav) FontWeight.Normal else FontWeight.Light,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (hasUnread) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(accent)
+                                        )
+                                    } else if (isFav) {
+                                        Text("PIN", style = MaterialTheme.typography.labelSmall, color = inkSubtle)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (hiddenPackages.isNotEmpty() && query.isEmpty()) {
+                        item {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = if (showHidden) "HIDE ${hiddenPackages.size} HIDDEN APPS" else "SHOW ${hiddenPackages.size} HIDDEN APPS",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                                color = inkSubtle,
+                                modifier = Modifier
+                                    .clickable { showHidden = !showHidden }
+                                    .padding(vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Right-edge alphabetical thumb scrubber
+                if (query.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight(0.84f)
+                            .width(28.dp)
+                            .onGloballyPositioned { scrubberHeightPx = it.size.height.toFloat().coerceAtLeast(1f) }
+                            .pointerInput(letterToIndex) {
+                                detectVerticalDragGestures(
+                                    onDragEnd = { scrubLetter = null },
+                                    onDragCancel = { scrubLetter = null },
+                                    onVerticalDrag = { change, _ ->
+                                        change.consume()
+                                        val frac = (change.position.y / scrubberHeightPx).coerceIn(0f, 0.999f)
+                                        val letter = ALPHA_LETTERS[(frac * ALPHA_LETTERS.size).toInt()]
+                                        if (letter != scrubLetter) {
+                                            scrubLetter = letter
+                                            letterToIndex[letter]?.let { idx ->
+                                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                scope.launch { listState.scrollToItem(idx) }
+                                            }
+                                        }
+                                    },
+                                )
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        ALPHA_LETTERS.forEach { ch ->
+                            val active = ch == scrubLetter
+                            val exists = ch in letterToIndex
+                            Text(
+                                text = ch.toString(),
+                                fontSize = if (active) 11.sp else 9.sp,
+                                fontWeight = if (active) FontWeight.Medium else FontWeight.Light,
+                                color = when {
+                                    active -> accent
+                                    exists -> inkMuted
+                                    else -> inkSubtle.copy(alpha = 0.25f)
+                                },
+                                modifier = Modifier.clickable(enabled = exists) {
+                                    letterToIndex[ch]?.let { idx ->
+                                        scope.launch { listState.scrollToItem(idx) }
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+
+                scrubLetter?.let { ch ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(ink.copy(alpha = 0.12f))
+                            .border(1.dp, accent.copy(alpha = 0.45f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = ch.toString(),
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Thin,
+                            color = ink,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private sealed interface DrawerRow {
+    data class Header(val letter: Char) : DrawerRow
+    data class AppItem(val app: InstalledApp) : DrawerRow
+}
+
+@Composable
+private fun StillBriefingPage(
+    dateText: String,
+    batteryPct: Int,
+    nextAlarmText: String?,
+    feeds: List<RssFeedSource>,
+    articles: List<BriefingArticle>,
+    isRefreshing: Boolean,
+    errorText: String?,
+    ink: Color,
+    inkMuted: Color,
+    inkSubtle: Color,
+    accent: Color,
+    overlayBg: Color,
+    cardBg: Color,
+    hairline: Color,
+    onAddFeedClick: () -> Unit,
+    onQuickAddSuggestion: (RssFeedSource) -> Unit,
+    onRemoveFeed: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onOpenArticle: (String) -> Unit,
+    onOpenDiscover: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(overlayBg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp),
+    ) {
+        Spacer(modifier = Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text(
+                    text = "BRIEFING",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.4.sp),
+                    color = inkSubtle,
+                )
+                val statusLine = buildList {
+                    if (dateText.isNotBlank()) add(dateText)
+                    if (batteryPct in 0..100) add("$batteryPct%")
+                    if (!nextAlarmText.isNullOrBlank()) add("ALARM $nextAlarmText")
+                }.joinToString("  ·  ")
+                Text(statusLine, style = MaterialTheme.typography.bodySmall, color = inkMuted)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (feeds.isNotEmpty()) {
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "Refresh feeds", tint = ink, modifier = Modifier.size(19.dp))
+                    }
+                }
+                IconButton(onClick = onAddFeedClick) {
+                    Icon(Icons.Outlined.Add, contentDescription = "Add RSS feed", tint = ink, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+
+        if (isRefreshing) {
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+                color = accent,
+                trackColor = hairline,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Subtle one-tap Google Discover pill (Play-Store compliant bridge)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(cardBg.copy(alpha = 0.72f))
+                .border(1.dp, hairline, RoundedCornerShape(14.dp))
+                .clickable(onClick = onOpenDiscover)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text("Google Discover", style = MaterialTheme.typography.bodyMedium, color = ink)
+                Text("Open your Google news feed directly", style = MaterialTheme.typography.labelSmall, color = inkSubtle)
+            }
+            Icon(Icons.Outlined.ArrowOutward, contentDescription = "Open Discover", tint = inkMuted, modifier = Modifier.size(18.dp))
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Configured feed chips (tap × to remove)
+        if (feeds.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                feeds.forEach { feed ->
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(100.dp))
+                            .border(1.dp, hairline, RoundedCornerShape(100.dp))
+                            .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(feed.title, style = MaterialTheme.typography.labelSmall, color = inkMuted)
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Remove ${feed.title}",
+                            tint = inkSubtle,
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clickable { onRemoveFeed(feed.url) },
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        errorText?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = accent)
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        if (feeds.isEmpty()) {
+            // Calm empty state as requested: user pastes or picks their own feeds
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = "A quiet space for what you choose to read.",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Light),
+                    color = ink,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "No feeds yet. Tap + to paste any RSS or Atom URL, or opt in to a clean starter source below.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = inkMuted,
+                )
+                Spacer(modifier = Modifier.height(18.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BriefingRssClient.OPTIONAL_SUGGESTIONS.forEach { sug ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.dp, hairline, RoundedCornerShape(12.dp))
+                                .clickable { onQuickAddSuggestion(sug) }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(sug.title, style = MaterialTheme.typography.bodyMedium, color = ink)
+                            Text("+ ADD", style = MaterialTheme.typography.labelSmall, color = accent)
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
+            ) {
+                items(articles) { article ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, hairline, RoundedCornerShape(14.dp))
+                            .clickable { onOpenArticle(article.link) }
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        val meta = buildList {
+                            add(article.sourceTitle.uppercase(Locale.getDefault()))
+                            val rel = BriefingRssClient.relativeTimeLabel(article.publishedMs)
+                            if (rel.isNotEmpty()) add(rel)
+                        }.joinToString("  ·  ")
+                        Text(meta, style = MaterialTheme.typography.labelSmall, color = inkSubtle)
+                        Text(
+                            text = article.title,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Light),
+                            color = ink,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (article.summary.isNotBlank()) {
+                            Text(
+                                text = article.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = inkMuted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetActionRow(
+    title: String,
+    subtitle: String,
+    ink: Color,
+    inkMuted: Color,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = ink)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = inkMuted)
+    }
+}
+
+@Composable
+private fun MonochromeAppIcon(drawable: Drawable, tint: Color, sizeDp: Int) {
+    val bmp = remember(drawable) {
+        runCatching { drawable.toBitmap(width = 72, height = 72).asImageBitmap() }.getOrNull()
+    }
+    if (bmp != null) {
+        val grayscale = remember {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+        }
+        Image(
+            bitmap = bmp,
+            contentDescription = null,
+            colorFilter = grayscale,
+            alpha = 0.82f,
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(RoundedCornerShape(6.dp)),
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(CircleShape)
+                .border(1.dp, tint.copy(alpha = 0.35f), CircleShape)
+        )
+    }
+}
+
+private fun fuzzyMatches(target: String, query: String): Boolean {
+    if (target.contains(query)) return true
+    var qi = 0
+    for (ch in target) {
+        if (ch == query[qi]) {
+            qi++
+            if (qi == query.length) return true
+        }
+    }
+    return false
+}

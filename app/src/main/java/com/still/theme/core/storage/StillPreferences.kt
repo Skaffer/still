@@ -14,6 +14,7 @@ import com.still.theme.core.model.HapticSpec
 import com.still.theme.core.model.RefreshSchedule
 import com.still.theme.core.model.ThemePack
 import com.still.theme.core.model.WallpaperSpec
+import com.still.theme.launcher.RssFeedSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
@@ -35,6 +36,11 @@ data class StillSettingsSnapshot(
     val lastUpdateCheckMs: Long = 0L,
     val githubOwner: String = BuildConfig.GITHUB_OWNER,
     val githubRepo: String = BuildConfig.GITHUB_REPO,
+    val launcherFavorites: List<String> = emptyList(),
+    val launcherHiddenApps: Set<String> = emptySet(),
+    val launcherShowMonochromeIcons: Boolean = false,
+    val launcherRssFeeds: List<RssFeedSource> = emptyList(),
+    val launcherShowSecondsOrAlarm: Boolean = true,
 )
 
 class StillPreferences(private val context: Context) {
@@ -57,6 +63,10 @@ class StillPreferences(private val context: Context) {
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val GITHUB_OWNER = stringPreferencesKey("github_owner")
         val GITHUB_REPO = stringPreferencesKey("github_repo")
+        val LAUNCHER_FAVORITES = stringPreferencesKey("launcher_favorites")
+        val LAUNCHER_HIDDEN = stringPreferencesKey("launcher_hidden")
+        val LAUNCHER_MONO_ICONS = booleanPreferencesKey("launcher_mono_icons")
+        val LAUNCHER_RSS_FEEDS = stringPreferencesKey("launcher_rss_feeds")
     }
 
     val snapshot: Flow<StillSettingsSnapshot> = context.stillDataStore.data.map { prefs ->
@@ -80,6 +90,18 @@ class StillPreferences(private val context: Context) {
             runCatching { json.decodeFromString<HapticSpec>(it) }.getOrNull()
         } ?: HapticSpec()
 
+        val favorites = prefs[Keys.LAUNCHER_FAVORITES]?.let {
+            runCatching { json.decodeFromString<List<String>>(it) }.getOrNull()
+        } ?: emptyList()
+
+        val hidden = prefs[Keys.LAUNCHER_HIDDEN]?.let {
+            runCatching { json.decodeFromString<Set<String>>(it) }.getOrNull()
+        } ?: emptySet()
+
+        val rssFeeds = prefs[Keys.LAUNCHER_RSS_FEEDS]?.let {
+            runCatching { json.decodeFromString<List<RssFeedSource>>(it) }.getOrNull()
+        } ?: emptyList()
+
         StillSettingsSnapshot(
             activeLiveWallpaper = wp,
             lastSavedWallpaper = savedWp,
@@ -94,6 +116,10 @@ class StillPreferences(private val context: Context) {
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
             githubOwner = prefs[Keys.GITHUB_OWNER]?.takeIf { it.isNotBlank() } ?: BuildConfig.GITHUB_OWNER,
             githubRepo = prefs[Keys.GITHUB_REPO]?.takeIf { it.isNotBlank() } ?: BuildConfig.GITHUB_REPO,
+            launcherFavorites = favorites,
+            launcherHiddenApps = hidden,
+            launcherShowMonochromeIcons = prefs[Keys.LAUNCHER_MONO_ICONS] ?: false,
+            launcherRssFeeds = rssFeeds,
         )
     }
 
@@ -167,6 +193,30 @@ class StillPreferences(private val context: Context) {
         context.stillDataStore.edit { prefs ->
             prefs[Keys.GITHUB_OWNER] = owner.trim()
             prefs[Keys.GITHUB_REPO] = repo.trim()
+        }
+    }
+
+    suspend fun setLauncherFavorites(packages: List<String>) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_FAVORITES] = json.encodeToString(packages.distinct().take(9))
+        }
+    }
+
+    suspend fun setLauncherHiddenApps(packages: Set<String>) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_HIDDEN] = json.encodeToString(packages)
+        }
+    }
+
+    suspend fun setLauncherShowMonochromeIcons(enabled: Boolean) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_MONO_ICONS] = enabled
+        }
+    }
+
+    suspend fun setLauncherRssFeeds(feeds: List<RssFeedSource>) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_RSS_FEEDS] = json.encodeToString(feeds.distinctBy { it.url })
         }
     }
 }
