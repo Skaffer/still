@@ -213,9 +213,12 @@ object AcousticSynthEngine {
         right: FloatArray,
     ) {
         val startIdx = (startSec * SAMPLE_RATE).roundToInt().coerceAtLeast(0)
-        val noteFrames = (decaySec * SAMPLE_RATE).roundToInt().coerceAtLeast(96)
+        // Render full natural ring-out (2.2x decaySec) + smooth 12ms cosine release so a note NEVER snips off mid-wave!
+        val renderSec = decaySec * 2.2f
+        val noteFrames = (renderSec * SAMPLE_RATE).roundToInt().coerceAtLeast(192)
         val endIdx = (startIdx + noteFrames).coerceAtMost(left.size)
         if (startIdx >= endIdx) return
+        val tailFadeFrames = (SAMPLE_RATE * 0.012f).roundToInt().coerceAtMost((endIdx - startIdx) / 2).coerceAtLeast(1)
 
         val angle = ((pan.coerceIn(-1f, 1f) + 1f) * 0.25 * PI)
         val gainL = (cos(angle) * velocity * 0.82).toFloat()
@@ -300,14 +303,22 @@ object AcousticSynthEngine {
                     val bodyEnv = exp(-t * 58.0)
                     val snapAttack = 0.5 * (1.0 - cos(PI * (t / 0.0012).coerceIn(0.0, 1.0)))
                     val snap = (rng.nextFloat() * 2f - 1f) * 0.07 * bright * snapAttack * exp(-t * 420.0)
-                    val tail = 1.0 - normT * 0.2
+                    val tail = (1.0 - normT * 0.2).coerceAtLeast(0.0)
                     outL = (sin(phL) * bodyEnv * 0.90 + snap) * tail
                     outR = (sin(phR) * bodyEnv * 0.90 + snap) * tail
                 }
             }
 
-            left[idx] += outL.toFloat() * gainL
-            right[idx] += outR.toFloat() * gainR
+            // Smooth 12ms cosine release at the end of every note's buffer window -> exact 0.0 (zero cutoff click)
+            val remaining = endIdx - 1 - idx
+            val releaseGain = if (remaining < tailFadeFrames) {
+                0.5 * (1.0 - cos(PI * remaining / tailFadeFrames))
+            } else {
+                1.0
+            }
+
+            left[idx] += (outL * releaseGain).toFloat() * gainL
+            right[idx] += (outR * releaseGain).toFloat() * gainR
         }
     }
 
