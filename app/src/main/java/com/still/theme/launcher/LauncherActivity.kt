@@ -291,6 +291,9 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
                     onSetCornerAction = { action ->
                         lifecycleScope.launch { prefs.setLauncherCornerAction(action) }
                     },
+                    onSetHomeAlignment = { align ->
+                        lifecycleScope.launch { prefs.setLauncherHomeAlignment(align) }
+                    },
                     onToggleGlanceWeather = { enabled ->
                         lifecycleScope.launch {
                             prefs.setGlanceShowWeather(enabled)

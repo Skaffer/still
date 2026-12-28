@@ -44,6 +44,7 @@ data class StillSettingsSnapshot(
     val launcherRssFeeds: List<RssFeedSource> = emptyList(),
     val launcherAppLaunchCounts: Map<String, Int> = emptyMap(),
     val launcherCornerAction: String = "GEMINI",
+    val launcherHomeAlignment: String = "AUTO",
     val launcherFolders: List<HomeFolder> = emptyList(),
     val circadianConfig: CircadianConfig = CircadianConfig(),
     val launcherShowSecondsOrAlarm: Boolean = true,
@@ -87,6 +88,7 @@ class StillPreferences(private val context: Context) {
         val LAUNCHER_RSS_FEEDS = stringPreferencesKey("launcher_rss_feeds")
         val LAUNCHER_LAUNCH_COUNTS = stringPreferencesKey("launcher_launch_counts")
         val LAUNCHER_CORNER_ACTION = stringPreferencesKey("launcher_corner_action")
+        val LAUNCHER_HOME_ALIGNMENT = stringPreferencesKey("launcher_home_alignment")
         val LAUNCHER_FOLDERS = stringPreferencesKey("launcher_folders")
         val CIRCADIAN_CONFIG = stringPreferencesKey("circadian_config")
         val GLANCE_SHOW_WEATHER = booleanPreferencesKey("glance_show_weather")
@@ -168,6 +170,7 @@ class StillPreferences(private val context: Context) {
             launcherRssFeeds = rssFeeds,
             launcherAppLaunchCounts = launchCounts,
             launcherCornerAction = prefs[Keys.LAUNCHER_CORNER_ACTION] ?: "GEMINI",
+            launcherHomeAlignment = prefs[Keys.LAUNCHER_HOME_ALIGNMENT] ?: "AUTO",
             launcherFolders = folders,
             circadianConfig = circadian,
             glanceShowWeather = prefs[Keys.GLANCE_SHOW_WEATHER] ?: true,
@@ -308,6 +311,12 @@ class StillPreferences(private val context: Context) {
     suspend fun setLauncherCornerAction(action: String) {
         context.stillDataStore.edit { prefs ->
             prefs[Keys.LAUNCHER_CORNER_ACTION] = action.ifBlank { "GEMINI" }
+        }
+    }
+
+    suspend fun setLauncherHomeAlignment(alignment: String) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_HOME_ALIGNMENT] = alignment.ifBlank { "AUTO" }
         }
     }
 

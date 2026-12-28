@@ -11,6 +11,7 @@ import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -96,6 +97,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -105,6 +107,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -129,6 +132,7 @@ import com.still.theme.core.model.MinimalPalettes
 import com.still.theme.core.model.WallpaperStyle
 import com.still.theme.core.storage.StillSettingsSnapshot
 import com.still.theme.engine.haptics.StillNotificationListenerService
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -180,6 +184,7 @@ fun StillLauncherScreen(
     onToggleMonochromeIcons: (Boolean) -> Unit,
     onClearLaunchHistory: () -> Unit,
     onSetCornerAction: (String) -> Unit,
+    onSetHomeAlignment: (String) -> Unit,
     onToggleGlanceWeather: (Boolean) -> Unit,
     onToggleGlanceCalendar: (Boolean) -> Unit,
     onToggleGlanceMedia: (Boolean) -> Unit,
@@ -210,7 +215,7 @@ fun StillLauncherScreen(
 
     val pagerState = rememberPagerState(initialPage = 1, pageCount = { 2 })
     var showDrawer by remember { mutableStateOf(false) }
-    var drawerPullFraction by remember { mutableFloatStateOf(0f) }
+    val drawerPullFractionState = remember { mutableFloatStateOf(0f) }
     var focusSearchOnOpen by remember { mutableStateOf(false) }
     var showHomeMenu by remember { mutableStateOf(false) }
     var showAddFeedDialog by remember { mutableStateOf(false) }
@@ -220,17 +225,15 @@ fun StillLauncherScreen(
     var actionMenuApp by remember { mutableStateOf<InstalledApp?>(null) }
 
     // Smoothly hide Home foreground text whenever the translucent Drawer or Briefing is open
-    // (only the live Still wallpaper stays glowing behind the tinted glass!)
-    val targetHomeAlpha = when {
-        showDrawer -> drawerPullFraction.coerceIn(0f, 1f)
-        pagerState.currentPage == 0 -> 0f
-        else -> (1f - (-pagerState.currentPageOffsetFraction).coerceIn(0f, 1f))
+    // (only the live Still wallpaper stays glowing behind the tinted glass!).
+    // Uses a draw-phase lambda for drawerPullFraction so dragging never recomposes StillLauncherScreen!
+    val homeAlphaProvider: () -> Float = {
+        when {
+            showDrawer -> drawerPullFractionState.floatValue.coerceIn(0f, 1f)
+            pagerState.currentPage == 0 -> 0f
+            else -> (1f - (-pagerState.currentPageOffsetFraction).coerceIn(0f, 1f))
+        }
     }
-    val homeContentAlpha by animateFloatAsState(
-        targetValue = targetHomeAlpha,
-        animationSpec = tween(durationMillis = if (drawerPullFraction > 0.01f) 0 else 180),
-        label = "home_content_alpha",
-    )
 
     val frequentApps = remember(installedApps, settings.launcherAppLaunchCounts, settings.launcherFavorites, settings.launcherHiddenApps) {
         val counts = settings.launcherAppLaunchCounts
@@ -291,7 +294,7 @@ fun StillLauncherScreen(
     LaunchedEffect(returnHomeSignal) {
         if (returnHomeSignal > 0) {
             showDrawer = false
-            drawerPullFraction = 0f
+            drawerPullFractionState.floatValue = 1f
             showHomeMenu = false
             showFoldersSheet = false
             expandedFolderId = null
@@ -300,10 +303,6 @@ fun StillLauncherScreen(
                 pagerState.animateScrollToPage(1)
             }
         }
-    }
-
-    LaunchedEffect(showDrawer) {
-        if (!showDrawer) drawerPullFraction = 0f
     }
 
     val favoriteApps = remember(installedApps, settings.launcherFavorites) {
@@ -343,8 +342,9 @@ fun StillLauncherScreen(
                 )
 
                 1 -> StillHomePage(
-                    contentAlpha = homeContentAlpha,
+                    contentAlphaProvider = homeAlphaProvider,
                     wallpaperStyle = settings.activeLiveWallpaper.style,
+                    homeAlignment = settings.launcherHomeAlignment,
                     tiltProvider = tiltProvider,
                     timeText = timeText,
                     dateText = dateText,
@@ -381,6 +381,7 @@ fun StillLauncherScreen(
                     },
                     onSwipeUp = {
                         focusSearchOnOpen = false
+                        drawerPullFractionState.floatValue = 0f
                         showDrawer = true
                     },
                     onSwipeDown = onExpandNotifications,
@@ -397,6 +398,7 @@ fun StillLauncherScreen(
                     onOpenMediaApp = onOpenMediaApp,
                     onSearchClick = {
                         focusSearchOnOpen = true
+                        drawerPullFractionState.floatValue = 0f
                         showDrawer = true
                     },
                     cornerAction = settings.launcherCornerAction,
@@ -431,7 +433,7 @@ fun StillLauncherScreen(
         AnimatedVisibility(
             visible = showDrawer,
             enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 8 },
-            exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 8 },
+            exit = fadeOut(tween(160)),
         ) {
             StillAppDrawerOverlay(
                 installedApps = installedApps,
@@ -447,13 +449,14 @@ fun StillLauncherScreen(
                 accent = accent,
                 overlayBg = glassBg,
                 hairline = hairline,
-                onPullProgressChanged = { frac -> drawerPullFraction = frac },
+                onPullProgressChanged = { frac -> drawerPullFractionState.floatValue = frac },
                 onDismiss = {
-                    drawerPullFraction = 0f
+                    // Keep Home alpha pinned at current pull progress (no dip-to-0 blink!)
+                    drawerPullFractionState.floatValue = 1f
                     showDrawer = false
                 },
                 onLaunchApp = { app ->
-                    drawerPullFraction = 0f
+                    drawerPullFractionState.floatValue = 1f
                     showDrawer = false
                     onOpenApp(app)
                 },
@@ -617,6 +620,36 @@ fun StillLauncherScreen(
                     }
 
                     else -> {
+                        Text(
+                            text = "HOME ALIGNMENT",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
+                            color = inkSubtle,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf("AUTO" to "Auto", "LEFT" to "Left", "CENTER" to "Center", "RIGHT" to "Right").forEach { (key, label) ->
+                                val selected = settings.launcherHomeAlignment == key
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
+                                        .border(1.dp, if (selected) accent else hairline, RoundedCornerShape(100.dp))
+                                        .clickable { onSetHomeAlignment(key) }
+                                        .padding(vertical = 7.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) accent else inkMuted,
+                                    )
+                                }
+                            }
+                        }
+                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(hairline))
                         SheetToggleRow("Monochrome app icons", "Subtle tinted icons beside favorite names", settings.launcherShowMonochromeIcons, ink, inkMuted, onToggleMonochromeIcons)
                         val cornerSummary = when {
                             settings.launcherCornerAction == "GEMINI" -> "Gemini"
@@ -928,8 +961,9 @@ fun StillLauncherScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StillHomePage(
-    contentAlpha: Float,
+    contentAlphaProvider: () -> Float,
     wallpaperStyle: WallpaperStyle,
+    homeAlignment: String,
     tiltProvider: () -> Pair<Float, Float>,
     timeText: String,
     dateText: String,
@@ -973,8 +1007,13 @@ private fun StillHomePage(
     var accumulatedDrag by remember { mutableFloatStateOf(0f) }
     var triggeredDrag by remember { mutableStateOf(false) }
 
-    // Wallpaper-aware negative-space composition
-    val isCenteredStyle = wallpaperStyle == WallpaperStyle.SOLAR_CORONA
+    // Wallpaper-aware negative-space composition (user can override with LEFT / CENTER / RIGHT)
+    val effectiveAlign = when (homeAlignment) {
+        "LEFT" -> "LEFT"
+        "CENTER" -> "CENTER"
+        "RIGHT" -> "RIGHT"
+        else -> if (wallpaperStyle == WallpaperStyle.SOLAR_CORONA) "CENTER" else "LEFT"
+    }
     val headerTopPad = when (wallpaperStyle) {
         WallpaperStyle.SOLAR_CORONA -> 54.dp
         WallpaperStyle.CREST_HORIZON -> 48.dp
@@ -987,8 +1026,26 @@ private fun StillHomePage(
         WallpaperStyle.LUMINOUS_RIBBONS -> 132.dp
         WallpaperStyle.PHOENIX_PLUME -> 108.dp
     }
-    val hAlign = if (isCenteredStyle) Alignment.CenterHorizontally else Alignment.Start
-    val textAlign = if (isCenteredStyle) TextAlign.Center else TextAlign.Start
+    val hAlign = when (effectiveAlign) {
+        "CENTER" -> Alignment.CenterHorizontally
+        "RIGHT" -> Alignment.End
+        else -> Alignment.Start
+    }
+    val headerBoxAlign = when (effectiveAlign) {
+        "CENTER" -> Alignment.TopCenter
+        "RIGHT" -> Alignment.TopEnd
+        else -> Alignment.TopStart
+    }
+    val favoritesBoxAlign = when (effectiveAlign) {
+        "CENTER" -> Alignment.Center
+        "RIGHT" -> Alignment.CenterEnd
+        else -> Alignment.CenterStart
+    }
+    val textAlign = when (effectiveAlign) {
+        "CENTER" -> TextAlign.Center
+        "RIGHT" -> TextAlign.End
+        else -> TextAlign.Start
+    }
 
     Box(
         modifier = Modifier
@@ -1024,12 +1081,12 @@ private fun StillHomePage(
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 28.dp)
-            .graphicsLayer { alpha = contentAlpha },
+            .graphicsLayer { alpha = contentAlphaProvider() },
     ) {
         // Ultra-thin Watch-Face header + customizable At a Glance (subtle floating tilt depth)
         Column(
             modifier = Modifier
-                .align(if (isCenteredStyle) Alignment.TopCenter else Alignment.TopStart)
+                .align(headerBoxAlign)
                 .padding(top = headerTopPad)
                 .graphicsLayer {
                     val (tx, ty) = tiltProvider()
@@ -1140,7 +1197,7 @@ private fun StillHomePage(
         // Minimalist vertical typography favorites with subtle floating counter-parallax
         Column(
             modifier = Modifier
-                .align(if (isCenteredStyle) Alignment.Center else Alignment.CenterStart)
+                .align(favoritesBoxAlign)
                 .padding(top = favoritesTopPad, bottom = 74.dp)
                 .graphicsLayer {
                     val (tx, ty) = tiltProvider()
@@ -1433,28 +1490,66 @@ private fun StillAppDrawerOverlay(
     var scrubberHeightPx by remember { mutableFloatStateOf(1f) }
     val view = LocalView.current
 
-    // Weighted, density-aware elastic pull-down-to-close (1:1 finger tracking, deliberate threshold)
+    // Smooth, zero-jitter pull-down-to-close:
+    // 1. Synchronous pullRawState avoids dropped deltas from async snapTo() during fast drags.
+    // 2. drawWithContent { translate(top = ...) } moves rendered pixels WITHOUT shifting the
+    //    hit-test / pointer coordinate matrix of LazyColumn or the header drag strip,
+    //    eliminating the classic Compose pointer-feedback oscillation loop.
+    // 3. Reading pullRawState only inside draw/layer lambdas avoids recomposing the drawer.
     val density = LocalDensity.current
     val dismissThresholdPx = remember(density) { with(density) { 125.dp.toPx() } }
     val maxPullPx = dismissThresholdPx * 2.2f
-    var pullDownRaw by remember { mutableFloatStateOf(0f) }
+    val pullRawState = remember { mutableFloatStateOf(0f) }
+    val pullAnim = remember { Animatable(0f) }
+    val settleJobHolder = remember { object { var job: Job? = null } }
     var triggeredHaptic by remember { mutableStateOf(false) }
-    val pullProgress = (pullDownRaw / dismissThresholdPx).coerceIn(0f, 1f)
-    // Direct 1:1 slightly damped tracking while finger moves (zero spring lag!)
-    val pullVisualOffset = pullDownRaw * 0.82f
-    val drawerAlpha = (1f - pullProgress * 0.44f).coerceIn(0.42f, 1f)
 
-    LaunchedEffect(pullProgress) {
-        onPullProgressChanged(pullProgress)
+    fun updatePullRaw(next: Float) {
+        settleJobHolder.job?.cancel()
+        settleJobHolder.job = null
+        val clamped = next.coerceIn(0f, maxPullPx)
+        pullRawState.floatValue = clamped
+        val prog = (clamped / dismissThresholdPx).coerceIn(0f, 1f)
+        onPullProgressChanged(prog)
+        if (clamped >= dismissThresholdPx && !triggeredHaptic) {
+            triggeredHaptic = true
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        } else if (clamped < dismissThresholdPx) {
+            triggeredHaptic = false
+        }
+    }
+
+    fun settleOrDismiss(velocityY: Float = 0f) {
+        val current = pullRawState.floatValue
+        val shouldDismiss = current >= dismissThresholdPx ||
+            (current >= dismissThresholdPx * 0.45f && velocityY > 1800f)
+        if (shouldDismiss) {
+            settleJobHolder.job?.cancel()
+            settleJobHolder.job = null
+            onDismiss()
+        } else {
+            triggeredHaptic = false
+            settleJobHolder.job?.cancel()
+            settleJobHolder.job = scope.launch {
+                pullAnim.snapTo(current)
+                pullAnim.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+                ) {
+                    pullRawState.floatValue = value
+                    onPullProgressChanged((value / dismissThresholdPx).coerceIn(0f, 1f))
+                }
+            }
+        }
     }
 
     val nestedScrollConnection = remember(listState, dismissThresholdPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (pullDownRaw > 0f && available.y < 0f) {
-                    val consumed = maxOf(-pullDownRaw, available.y)
-                    pullDownRaw = (pullDownRaw + consumed).coerceAtLeast(0f)
-                    if (pullDownRaw < dismissThresholdPx) triggeredHaptic = false
+                val current = pullRawState.floatValue
+                if (current > 0f && available.y < 0f) {
+                    val consumed = maxOf(-current, available.y)
+                    updatePullRaw(current + consumed)
                     return Offset(0f, consumed)
                 }
                 return Offset.Zero
@@ -1467,32 +1562,23 @@ private fun StillAppDrawerOverlay(
             ): Offset {
                 val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
                 if (source == NestedScrollSource.UserInput && atTop && available.y > 0f) {
-                    pullDownRaw = (pullDownRaw + available.y).coerceAtMost(maxPullPx)
-                    if (pullDownRaw >= dismissThresholdPx && !triggeredHaptic) {
-                        triggeredHaptic = true
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    }
+                    updatePullRaw(pullRawState.floatValue + available.y)
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pullDownRaw >= dismissThresholdPx || (pullDownRaw >= dismissThresholdPx * 0.48f && available.y > 1800f)) {
-                    onDismiss()
+                if (pullRawState.floatValue > 0f) {
+                    settleOrDismiss(available.y)
                     return available
                 }
-                pullDownRaw = 0f
-                triggeredHaptic = false
                 return Velocity.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (pullDownRaw >= dismissThresholdPx) {
-                    onDismiss()
-                } else {
-                    pullDownRaw = 0f
-                    triggeredHaptic = false
+                if (pullRawState.floatValue > 0f) {
+                    settleOrDismiss(available.y)
                 }
                 return Velocity.Zero
             }
@@ -1542,46 +1628,46 @@ private fun StillAppDrawerOverlay(
         }
     }
 
+    // Outer Box stays FIXED so touch coordinates never oscillate under the thumb!
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                alpha = drawerAlpha
-                translationY = pullVisualOffset
-            }
-            .background(overlayBg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding(),
+            .nestedScroll(nestedScrollConnection),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Pull handle + search bar (dragging down on the header also closes elastically!)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    val dy = pullRawState.floatValue * 0.72f
+                    if (dy > 0.5f) {
+                        translate(top = dy) {
+                            this@drawWithContent.drawContent()
+                        }
+                    } else {
+                        this@drawWithContent.drawContent()
+                    }
+                }
+                .graphicsLayer {
+                    val prog = (pullRawState.floatValue / dismissThresholdPx).coerceIn(0f, 1f)
+                    alpha = (1f - prog * 0.48f).coerceIn(0.35f, 1f)
+                }
+                .background(overlayBg)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            // Pull handle + search bar (dragging down on the header also closes smoothly!)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(Unit) {
+                    .pointerInput(dismissThresholdPx) {
                         detectVerticalDragGestures(
-                            onDragEnd = {
-                                if (pullDownRaw >= dismissThresholdPx) onDismiss()
-                                else {
-                                    pullDownRaw = 0f
-                                    triggeredHaptic = false
-                                }
-                            },
-                            onDragCancel = {
-                                pullDownRaw = 0f
-                                triggeredHaptic = false
-                            },
+                            onDragEnd = { settleOrDismiss(0f) },
+                            onDragCancel = { settleOrDismiss(0f) },
                             onVerticalDrag = { change, dragAmount ->
-                                if (dragAmount > 0f || pullDownRaw > 0f) {
+                                if (dragAmount > 0f || pullRawState.floatValue > 0f) {
                                     change.consume()
-                                    pullDownRaw = (pullDownRaw + dragAmount).coerceIn(0f, maxPullPx)
-                                    if (pullDownRaw >= dismissThresholdPx && !triggeredHaptic) {
-                                        triggeredHaptic = true
-                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    } else if (pullDownRaw < dismissThresholdPx) {
-                                        triggeredHaptic = false
-                                    }
+                                    updatePullRaw(pullRawState.floatValue + dragAmount)
                                 }
                             },
                         )
@@ -1594,7 +1680,7 @@ private fun StillAppDrawerOverlay(
                         .width(34.dp)
                         .height(3.dp)
                         .clip(RoundedCornerShape(100.dp))
-                        .background(inkMuted.copy(alpha = if (pullDownRaw >= dismissThresholdPx) 0.85f else 0.32f))
+                        .background(inkMuted.copy(alpha = if (triggeredHaptic) 0.85f else 0.32f))
                 )
                 Row(
                     modifier = Modifier
@@ -1639,8 +1725,7 @@ private fun StillAppDrawerOverlay(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .nestedScroll(nestedScrollConnection),
+                    .fillMaxWidth(),
             ) {
                 LazyColumn(
                     state = listState,
