@@ -12,6 +12,7 @@ import android.view.HapticFeedbackConstants
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -1491,11 +1492,11 @@ private fun StillAppDrawerOverlay(
     var scrubberHeightPx by remember { mutableFloatStateOf(1f) }
     val view = LocalView.current
 
-    // Jitter-free 120 Hz pull-down-to-close:
+    // Jitter-free 120 Hz pull-down-to-close with continuous glide-down & fade-out:
     // 1. Measures finger movement in PointerEventPass.Initial on the FIXED outer Box so
     //    pointer coordinates are pure screen-space (zero feedback loop with translationY!).
-    // 2. Translates the inner Column using GPU-only RenderNode translationY (zero display-list
-    //    re-record) and fades overlayBg alpha directly in drawBehind (zero offscreen saveLayer!).
+    // 2. Uses GPU-only RenderNode translationY & alpha (zero display-list re-record) and allows
+    //    dragging smoothly past the threshold while fading seamlessly to 0 on release.
     // 3. Disables Android 12+ EdgeEffect stretch on the drawer LazyColumn so there is no
     //    tug-of-war between list overscroll and drawer pull.
     val density = LocalDensity.current
@@ -1503,18 +1504,22 @@ private fun StillAppDrawerOverlay(
     val dismissThresholdPx = remember(density) { with(density) { 125.dp.toPx() } }
     val scrubberReservePx = remember(density) { with(density) { 36.dp.toPx() } }
     val headerReservePx = remember(density) { with(density) { 100.dp.toPx() } }
-    val maxPullPx = dismissThresholdPx * 2.2f
+    var containerHeightPx by remember { mutableFloatStateOf(with(density) { 800.dp.toPx() }) }
+    val fadeSpanPx = dismissThresholdPx * 2.5f
     val pullRawState = remember { mutableFloatStateOf(0f) }
+    val exitFadeState = remember { mutableFloatStateOf(1f) }
     val pullAnim = remember { Animatable(0f) }
-    val settleJobHolder = remember { object { var job: Job? = null } }
+    val settleJobHolder = remember { object { var job: Job? = null; var dismissing = false } }
     var triggeredHaptic by remember { mutableStateOf(false) }
 
     fun updatePullRaw(next: Float) {
+        if (settleJobHolder.dismissing) return
         settleJobHolder.job?.cancel()
         settleJobHolder.job = null
-        val clamped = next.coerceIn(0f, maxPullPx)
+        exitFadeState.floatValue = 1f
+        val clamped = next.coerceIn(0f, containerHeightPx)
         pullRawState.floatValue = clamped
-        val prog = (clamped / dismissThresholdPx).coerceIn(0f, 1f)
+        val prog = (clamped / (dismissThresholdPx * 1.45f)).coerceIn(0f, 1f)
         onPullProgressChanged(prog)
         if (clamped >= dismissThresholdPx && !triggeredHaptic) {
             triggeredHaptic = true
@@ -1525,14 +1530,46 @@ private fun StillAppDrawerOverlay(
     }
 
     fun settleOrDismiss(velocityY: Float = 0f) {
+        if (settleJobHolder.dismissing) return
         val current = pullRawState.floatValue
         if (current <= 0f) return
         val shouldDismiss = current >= dismissThresholdPx ||
             (current >= dismissThresholdPx * 0.45f && velocityY > 1600f)
         if (shouldDismiss) {
+            settleJobHolder.dismissing = true
             settleJobHolder.job?.cancel()
-            settleJobHolder.job = null
-            onDismiss()
+            val startFadeProg = (current / fadeSpanPx).coerceIn(0f, 1f)
+            val alreadyInvisible = startFadeProg >= 0.99f
+            if (alreadyInvisible) {
+                onPullProgressChanged(1f)
+                onDismiss()
+                return
+            }
+            // Continue gliding downward past release point while fading smoothly to 0
+            val extraMomentum = (velocityY * 0.08f).coerceIn(0f, dismissThresholdPx * 1.4f)
+            val targetY = maxOf(current + dismissThresholdPx * 1.45f + extraMomentum, fadeSpanPx * 1.05f)
+                .coerceAtMost(containerHeightPx * 1.15f)
+            val distance = (targetY - current).coerceAtLeast(1f)
+            val durationMs = ((distance / (dismissThresholdPx * 2.2f)) * 210f).toInt().coerceIn(150, 260)
+            settleJobHolder.job = scope.launch {
+                pullAnim.snapTo(current)
+                pullAnim.animateTo(
+                    targetValue = targetY,
+                    animationSpec = tween(durationMillis = durationMs, easing = LinearOutSlowInEasing),
+                ) {
+                    pullRawState.floatValue = value
+                    val t = ((value - current) / distance).coerceIn(0f, 1f)
+                    exitFadeState.floatValue = (1f - t)
+                    val homeProg = maxOf(
+                        (value / (dismissThresholdPx * 1.45f)).coerceIn(0f, 1f),
+                        t,
+                    )
+                    onPullProgressChanged(homeProg)
+                }
+                exitFadeState.floatValue = 0f
+                onPullProgressChanged(1f)
+                onDismiss()
+            }
         } else {
             triggeredHaptic = false
             settleJobHolder.job?.cancel()
@@ -1543,7 +1580,7 @@ private fun StillAppDrawerOverlay(
                     animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium),
                 ) {
                     pullRawState.floatValue = value
-                    onPullProgressChanged((value / dismissThresholdPx).coerceIn(0f, 1f))
+                    onPullProgressChanged((value / (dismissThresholdPx * 1.45f)).coerceIn(0f, 1f))
                 }
             }
         }
@@ -1597,11 +1634,15 @@ private fun StillAppDrawerOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                containerHeightPx = coords.size.height.toFloat().coerceAtLeast(1f)
+            }
             .pointerInput(listState, dismissThresholdPx, showScrubber) {
                 val touchSlop = viewConfig.touchSlop
                 val velocityTracker = VelocityTracker()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (settleJobHolder.dismissing) return@awaitEachGesture
                     if (showScrubber && down.position.x >= size.width - scrubberReservePx) {
                         return@awaitEachGesture
                     }
@@ -1674,11 +1715,14 @@ private fun StillAppDrawerOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = pullRawState.floatValue * 0.85f
+                    val raw = pullRawState.floatValue
+                    val fadeProg = (raw / fadeSpanPx).coerceIn(0f, 1f)
+                    translationY = raw * 0.92f
+                    alpha = ((1f - fadeProg * fadeProg) * exitFadeState.floatValue).coerceIn(0f, 1f)
                 }
                 .drawBehind {
-                    val prog = (pullRawState.floatValue / dismissThresholdPx).coerceIn(0f, 1f)
-                    drawRect(overlayBg.copy(alpha = (overlayBg.alpha * (1f - prog * 0.28f)).coerceIn(0.45f, 1f)))
+                    val dragProg = (pullRawState.floatValue / dismissThresholdPx).coerceIn(0f, 1f)
+                    drawRect(overlayBg.copy(alpha = (overlayBg.alpha * (1f - dragProg * 0.45f)).coerceIn(0.32f, 1f)))
                 }
                 .statusBarsPadding()
                 .navigationBarsPadding()
