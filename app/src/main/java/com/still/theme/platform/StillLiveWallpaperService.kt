@@ -64,6 +64,15 @@ class StillLiveWallpaperService : WallpaperService() {
         private var lastTapMs = 0L
 
         @Volatile
+        private var lastRawTouchMs = 0L
+
+        @Volatile
+        private var lastRawTouchX = 0f
+
+        @Volatile
+        private var lastRawTouchY = 0f
+
+        @Volatile
         private var activeSpec = WallpaperSpec()
 
         @Volatile
@@ -170,6 +179,9 @@ class StillLiveWallpaperService : WallpaperService() {
         override fun onTouchEvent(event: MotionEvent) {
             super.onTouchEvent(event)
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                lastRawTouchMs = System.currentTimeMillis()
+                lastRawTouchX = event.x
+                lastRawTouchY = event.y
                 triggerTapRipple(event.x, event.y)
             }
         }
@@ -183,7 +195,14 @@ class StillLiveWallpaperService : WallpaperService() {
             resultRequested: Boolean,
         ): Bundle? {
             if (action == WallpaperManager.COMMAND_TAP) {
-                triggerTapRipple(x.toFloat(), y.toFloat())
+                // Suppress delayed COMMAND_TAP echoes of a raw ACTION_DOWN (e.g. Compose double-tap timeout)
+                val dt = System.currentTimeMillis() - lastRawTouchMs
+                val dx = x.toFloat() - lastRawTouchX
+                val dy = y.toFloat() - lastRawTouchY
+                val echoedRawTouch = dt in 0L..650L && (dx * dx + dy * dy) <= 120f * 120f
+                if (!echoedRawTouch) {
+                    triggerTapRipple(x.toFloat(), y.toFloat())
+                }
             }
             return super.onCommand(action, x, y, z, extras, resultRequested)
         }
