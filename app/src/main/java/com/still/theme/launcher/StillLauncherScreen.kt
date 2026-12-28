@@ -15,7 +15,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -25,13 +24,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -85,6 +86,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,7 +99,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -107,18 +109,16 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -138,6 +138,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 private val ALPHA_LETTERS = ('A'..'Z').toList() + '#'
 
@@ -1490,14 +1491,18 @@ private fun StillAppDrawerOverlay(
     var scrubberHeightPx by remember { mutableFloatStateOf(1f) }
     val view = LocalView.current
 
-    // Smooth, zero-jitter pull-down-to-close:
-    // 1. Synchronous pullRawState avoids dropped deltas from async snapTo() during fast drags.
-    // 2. drawWithContent { translate(top = ...) } moves rendered pixels WITHOUT shifting the
-    //    hit-test / pointer coordinate matrix of LazyColumn or the header drag strip,
-    //    eliminating the classic Compose pointer-feedback oscillation loop.
-    // 3. Reading pullRawState only inside draw/layer lambdas avoids recomposing the drawer.
+    // Jitter-free 120 Hz pull-down-to-close:
+    // 1. Measures finger movement in PointerEventPass.Initial on the FIXED outer Box so
+    //    pointer coordinates are pure screen-space (zero feedback loop with translationY!).
+    // 2. Translates the inner Column using GPU-only RenderNode translationY (zero display-list
+    //    re-record) and fades overlayBg alpha directly in drawBehind (zero offscreen saveLayer!).
+    // 3. Disables Android 12+ EdgeEffect stretch on the drawer LazyColumn so there is no
+    //    tug-of-war between list overscroll and drawer pull.
     val density = LocalDensity.current
+    val viewConfig = LocalViewConfiguration.current
     val dismissThresholdPx = remember(density) { with(density) { 125.dp.toPx() } }
+    val scrubberReservePx = remember(density) { with(density) { 36.dp.toPx() } }
+    val headerReservePx = remember(density) { with(density) { 100.dp.toPx() } }
     val maxPullPx = dismissThresholdPx * 2.2f
     val pullRawState = remember { mutableFloatStateOf(0f) }
     val pullAnim = remember { Animatable(0f) }
@@ -1521,8 +1526,9 @@ private fun StillAppDrawerOverlay(
 
     fun settleOrDismiss(velocityY: Float = 0f) {
         val current = pullRawState.floatValue
+        if (current <= 0f) return
         val shouldDismiss = current >= dismissThresholdPx ||
-            (current >= dismissThresholdPx * 0.45f && velocityY > 1800f)
+            (current >= dismissThresholdPx * 0.45f && velocityY > 1600f)
         if (shouldDismiss) {
             settleJobHolder.job?.cancel()
             settleJobHolder.job = null
@@ -1534,53 +1540,11 @@ private fun StillAppDrawerOverlay(
                 pullAnim.snapTo(current)
                 pullAnim.animateTo(
                     targetValue = 0f,
-                    animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow),
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium),
                 ) {
                     pullRawState.floatValue = value
                     onPullProgressChanged((value / dismissThresholdPx).coerceIn(0f, 1f))
                 }
-            }
-        }
-    }
-
-    val nestedScrollConnection = remember(listState, dismissThresholdPx) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val current = pullRawState.floatValue
-                if (current > 0f && available.y < 0f) {
-                    val consumed = maxOf(-current, available.y)
-                    updatePullRaw(current + consumed)
-                    return Offset(0f, consumed)
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-                if (source == NestedScrollSource.UserInput && atTop && available.y > 0f) {
-                    updatePullRaw(pullRawState.floatValue + available.y)
-                    return Offset(0f, available.y)
-                }
-                return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pullRawState.floatValue > 0f) {
-                    settleOrDismiss(available.y)
-                    return available
-                }
-                return Velocity.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (pullRawState.floatValue > 0f) {
-                    settleOrDismiss(available.y)
-                }
-                return Velocity.Zero
             }
         }
     }
@@ -1628,50 +1592,101 @@ private fun StillAppDrawerOverlay(
         }
     }
 
-    // Outer Box stays FIXED so touch coordinates never oscillate under the thumb!
+    // Outer Box stays FIXED so PointerEventPass.Initial always reads raw screen-space coordinates.
+    val showScrubber = query.isEmpty()
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(nestedScrollConnection),
+            .pointerInput(listState, dismissThresholdPx, showScrubber) {
+                val touchSlop = viewConfig.touchSlop
+                val velocityTracker = VelocityTracker()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (showScrubber && down.position.x >= size.width - scrubberReservePx) {
+                        return@awaitEachGesture
+                    }
+                    val pointerId = down.id
+                    val downX = down.position.x
+                    val downY = down.position.y
+                    val inHeaderZone = downY < headerReservePx
+                    var lastY = downY
+                    var axisLocked = false
+                    var pullingDrawer = pullRawState.floatValue > 0f
+                    if (pullingDrawer) {
+                        settleJobHolder.job?.cancel()
+                        settleJobHolder.job = null
+                    }
+                    velocityTracker.resetTracking()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) {
+                            if (pullingDrawer) {
+                                change.consume()
+                                settleOrDismiss(velocityTracker.calculateVelocity().y)
+                            } else if (pullRawState.floatValue > 0f) {
+                                settleOrDismiss(0f)
+                            }
+                            break
+                        }
+
+                        val curY = change.position.y
+                        val dy = curY - lastY
+                        val totalDx = change.position.x - downX
+                        val totalDy = curY - downY
+                        lastY = curY
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                        if (!pullingDrawer) {
+                            if (!axisLocked) {
+                                if (abs(totalDx) > touchSlop && abs(totalDx) > abs(totalDy) * 1.15f) {
+                                    // Horizontal swipe (e.g. Frequent row) — let child own it.
+                                    break
+                                }
+                                if (abs(totalDy) > touchSlop) {
+                                    axisLocked = true
+                                }
+                            }
+                            val atTop = listState.firstVisibleItemIndex == 0 &&
+                                listState.firstVisibleItemScrollOffset == 0
+                            if (axisLocked && (atTop || inHeaderZone) && dy > 0f) {
+                                pullingDrawer = true
+                                change.consume()
+                                updatePullRaw(pullRawState.floatValue + dy)
+                            }
+                        } else {
+                            val next = pullRawState.floatValue + dy
+                            if (next <= 0f) {
+                                updatePullRaw(0f)
+                                pullingDrawer = false
+                            } else {
+                                change.consume()
+                                updatePullRaw(next)
+                            }
+                        }
+                    }
+                }
+            },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .drawWithContent {
-                    val dy = pullRawState.floatValue * 0.72f
-                    if (dy > 0.5f) {
-                        translate(top = dy) {
-                            this@drawWithContent.drawContent()
-                        }
-                    } else {
-                        this@drawWithContent.drawContent()
-                    }
-                }
                 .graphicsLayer {
-                    val prog = (pullRawState.floatValue / dismissThresholdPx).coerceIn(0f, 1f)
-                    alpha = (1f - prog * 0.48f).coerceIn(0.35f, 1f)
+                    translationY = pullRawState.floatValue * 0.85f
                 }
-                .background(overlayBg)
+                .drawBehind {
+                    val prog = (pullRawState.floatValue / dismissThresholdPx).coerceIn(0f, 1f)
+                    drawRect(overlayBg.copy(alpha = (overlayBg.alpha * (1f - prog * 0.28f)).coerceIn(0.45f, 1f)))
+                }
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding(),
         ) {
-            // Pull handle + search bar (dragging down on the header also closes smoothly!)
+            // Pull handle + search bar (dragging down anywhere in header or list closes smoothly!)
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(dismissThresholdPx) {
-                        detectVerticalDragGestures(
-                            onDragEnd = { settleOrDismiss(0f) },
-                            onDragCancel = { settleOrDismiss(0f) },
-                            onVerticalDrag = { change, dragAmount ->
-                                if (dragAmount > 0f || pullRawState.floatValue > 0f) {
-                                    change.consume()
-                                    updatePullRaw(pullRawState.floatValue + dragAmount)
-                                }
-                            },
-                        )
-                    },
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -1727,12 +1742,14 @@ private fun StillAppDrawerOverlay(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(start = 24.dp, end = 44.dp, top = 16.dp, bottom = 36.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
+                @OptIn(ExperimentalFoundationApi::class)
+                CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(start = 24.dp, end = 44.dp, top = 16.dp, bottom = 36.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
                     // 100% local on-device Frequent strip at top of App Drawer
                     if (query.isEmpty() && frequentApps.isNotEmpty()) {
                         item(key = "frequent_strip") {
@@ -1800,7 +1817,15 @@ private fun StillAppDrawerOverlay(
                         }
                     }
 
-                    items(groupedRows) { row ->
+                    items(
+                        items = groupedRows,
+                        key = { row ->
+                            when (row) {
+                                is DrawerRow.Header -> "h_${row.letter}"
+                                is DrawerRow.AppItem -> "a_${row.app.packageName}"
+                            }
+                        },
+                    ) { row ->
                         when (row) {
                             is DrawerRow.Header -> {
                                 Text(
@@ -1869,6 +1894,7 @@ private fun StillAppDrawerOverlay(
                             )
                         }
                     }
+                }
                 }
 
                 if (query.isEmpty()) {
