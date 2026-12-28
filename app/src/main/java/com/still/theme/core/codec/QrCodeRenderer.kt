@@ -45,7 +45,7 @@ object QrCodeRenderer {
             letterSpacing = 0.22f
             typeface = Typeface.MONOSPACE
         }
-        canvas.drawText("STILL / THEME PACK", 64f, 96f, labelPaint)
+        canvas.drawText("WISP / THEME PACK", 64f, 96f, labelPaint)
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#161614")
@@ -89,7 +89,7 @@ object QrCodeRenderer {
             textSize = 20f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("Scan or paste code in Still to import", cardWidth / 2f, 854f, hintPaint)
+        canvas.drawText("Scan or paste code in Wisp to import", cardWidth / 2f, 854f, hintPaint)
 
         return bitmap
     }

@@ -24,11 +24,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.still.theme"
+        applicationId = "com.northlight.wisp"
         minSdk = 31
         targetSdk = 35
-        versionCode = 37
-        versionName = "1.5.6"
+        versionCode = 38
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

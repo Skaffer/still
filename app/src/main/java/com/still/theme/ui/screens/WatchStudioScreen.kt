@@ -258,17 +258,17 @@ fun WatchStudioScreen(
         item {
             HairlineDivider()
             Spacer(modifier = Modifier.height(10.dp))
-            Text("STILL MINIMAL · WEAR OS WFF", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Text("WISP MINIMAL · WEAR OS WFF", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                "Includes all 4 flagship Still faces (Phoenix Amber, Phoenix Cobalt, Luminous Ribbons, Solar Corona, Crest Horizon & Pure Black), Analog/Digital styles, 4 accents, and 3 complication slots — editable directly in the Pixel Watch app.",
+                "Includes all 4 flagship Wisp faces (Phoenix Amber, Phoenix Cobalt, Luminous Ribbons, Solar Corona, Crest Horizon & Pure Black), Analog/Digital styles, 4 accents, and 3 complication slots — editable directly in the Pixel Watch app.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
             Spacer(modifier = Modifier.height(12.dp))
             val downloading = watchDl is DownloadState.Downloading || watchDl is DownloadState.Verifying
             MonochromeButton(
-                text = "Download Watch APK to Documents/Still",
+                text = "Download Watch APK to Documents/Wisp",
                 onClick = { viewModel.downloadAndShareWatchApk() },
                 outlined = true,
                 loading = downloading,
@@ -287,8 +287,8 @@ fun WatchStudioScreen(
                 is DownloadState.ReadyToInstall -> {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        if (st.verifiedChecksum) "Saved & SHA-256 verified in Documents/Still/${st.apkFile.name}"
-                        else "Saved to Documents/Still/${st.apkFile.name}",
+                        if (st.verifiedChecksum) "Saved & SHA-256 verified in Documents/Wisp/${st.apkFile.name}"
+                        else "Saved to Documents/Wisp/${st.apkFile.name}",
                         style = MaterialTheme.typography.labelSmall,
                         color = c.positive,
                     )

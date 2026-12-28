@@ -65,9 +65,9 @@ fun SettingsSheet(
                 .padding(horizontal = 24.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Still Settings & Updates", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Text("Wisp Settings & Updates", style = MaterialTheme.typography.titleMedium, color = c.ink)
             Text(
-                "VERSION ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                "BY NORTHLIGHT · V${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 style = MaterialTheme.typography.labelSmall,
                 color = c.inkSubtle,
             )
@@ -181,7 +181,7 @@ fun SettingsSheet(
                     Text("$vText — launching Android installer.", style = MaterialTheme.typography.labelSmall, color = c.positive)
                 }
                 is DownloadState.NeedsInstallPermission -> {
-                    Text("Grant 'Install unknown apps' for Still, then tap Download & Install again.", style = MaterialTheme.typography.bodyMedium, color = c.warning)
+                    Text("Grant 'Install unknown apps' for Wisp, then tap Download & Install again.", style = MaterialTheme.typography.bodyMedium, color = c.warning)
                 }
                 is DownloadState.Error -> {
                     Text(dl.message, style = MaterialTheme.typography.bodyMedium, color = c.warning)
@@ -190,10 +190,10 @@ fun SettingsSheet(
             }
 
             HairlineDivider()
-            Text("STILL HOME (LAUNCHER)", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Text("WISP HOME (LAUNCHER)", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Text(
-                if (isDefaultHome) "Still Home is currently your default launcher. Use Switch Launcher anytime to return to Pixel Launcher."
-                else "Use Still as a minimalist, wallpaper-first Home Screen with a typography favorites list, swipe-up drawer, and private RSS Briefing.",
+                if (isDefaultHome) "Wisp Home is currently your default launcher. Use Switch Launcher anytime to return to Pixel Launcher."
+                else "Use Wisp as a minimalist, wallpaper-first Home Screen with a typography favorites list, swipe-up drawer, and private RSS Briefing.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
@@ -222,12 +222,12 @@ fun SettingsSheet(
             HairlineDivider()
             Text("AMBIENT SCREEN SAVER", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Text(
-                "Use your active Still wallpaper and drifting OLED clock as Android's charging screen saver.",
+                "Use your active Wisp wallpaper and drifting OLED clock as Android's charging screen saver.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
             Text(
-                "Tip: On Pixel, turn off Screen saver → Low-light mode if dark rooms override Still with the basic dim clock.",
+                "Tip: On Pixel, turn off Screen saver → Low-light mode if dark rooms override Wisp with the basic dim clock.",
                 style = MaterialTheme.typography.labelSmall,
                 color = c.inkSubtle,
             )

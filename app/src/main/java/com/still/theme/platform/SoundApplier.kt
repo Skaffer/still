@@ -113,14 +113,14 @@ object SoundApplier {
             SoundMode.RINGTONE -> Environment.DIRECTORY_RINGTONES
             SoundMode.ALARM -> Environment.DIRECTORY_ALARMS
         }
-        val safeTitle = title.replace(Regex("[^A-Za-z0-9_\\- ]"), "").trim().ifBlank { "Still ${mode.displayName}" }
+        val safeTitle = title.replace(Regex("[^A-Za-z0-9_\\- ]"), "").trim().ifBlank { "Wisp ${mode.displayName}" }
         val fileName = "${safeTitle.replace(' ', '_')}_${System.currentTimeMillis()}.$extension"
 
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.TITLE, safeTitle)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/Still")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/Wisp")
             put(MediaStore.Audio.Media.IS_NOTIFICATION, mode == SoundMode.NOTIFICATION)
             put(MediaStore.Audio.Media.IS_RINGTONE, mode == SoundMode.RINGTONE)
             put(MediaStore.Audio.Media.IS_ALARM, mode == SoundMode.ALARM)

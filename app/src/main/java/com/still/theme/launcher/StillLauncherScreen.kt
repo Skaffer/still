@@ -528,7 +528,7 @@ fun StillLauncherScreen(
 
                 when (menuTab) {
                     0 -> {
-                        SheetActionRow("Open Still Studio", "Wallpapers, sounds, haptics & watch", ink, inkMuted) {
+                        SheetActionRow("Open Wisp Studio", "Wallpapers, sounds, haptics & watch", ink, inkMuted) {
                             showHomeMenu = false
                             onOpenStudio()
                         }
@@ -552,7 +552,7 @@ fun StillLauncherScreen(
                             )
                         }
                         SheetActionRow(
-                            title = if (settings.circadianConfig.enabled) "Circadian Still · ${activeCircadianSlot.displayName}" else "Circadian Still · Off",
+                            title = if (settings.circadianConfig.enabled) "Circadian · ${activeCircadianSlot.displayName}" else "Circadian · Off",
                             subtitle = "Auto-switch wallpaper, tint & sound by time of day or DND",
                             ink = ink,
                             inkMuted = inkMuted,

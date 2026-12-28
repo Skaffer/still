@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Still</string>
-    <string name="live_wallpaper_label">Still Generative</string>
-    <string name="live_wallpaper_description">Calm, minimalist procedural shaders with optional tilt parallax.</string>
-    <string name="notification_listener_label">Still Haptics</string>
+    <string name="app_name">Wisp</string>
+    <string name="live_wallpaper_label">Wisp Generative</string>
+    <string name="live_wallpaper_description">Feather-light procedural shaders with subtle tilt parallax and quiet touch reactions.</string>
+    <string name="notification_listener_label">Wisp Haptics</string>
     <string name="update_channel_name">App Updates</string>
-    <string name="update_channel_description">Notifications when a new version of Still is available on GitHub Releases.</string>
-    <string name="dream_label">Still Ambient</string>
-    <string name="widget_clock_label">Still Clock</string>
-    <string name="widget_clock_desc">Razor-thin monochrome clock and date styled to match your active Still palette.</string>
-    <string name="widget_shuffle_label">Still Shuffle</string>
-    <string name="widget_shuffle_desc">One-tap wallpaper variation shuffle matching your active Still mood.</string>
+    <string name="update_channel_description">Notifications when a new version of Wisp is available on GitHub Releases.</string>
+    <string name="dream_label">Wisp Ambient</string>
+    <string name="widget_clock_label">Wisp Clock</string>
+    <string name="widget_clock_desc">Razor-thin monochrome clock and date styled to match your active Wisp palette.</string>
+    <string name="widget_shuffle_label">Wisp Shuffle</string>
+    <string name="widget_shuffle_desc">One-tap wallpaper variation shuffle matching your active Wisp mood.</string>
 </resources>

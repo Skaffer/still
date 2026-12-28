@@ -501,7 +501,7 @@ private fun CircadianStillCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("CIRCADIAN STILL", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp), color = c.inkSubtle)
+                Text("CIRCADIAN WISP", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp), color = c.inkSubtle)
                 Text(
                     text = if (config.enabled) "Active · ${activeSlot.displayName}" else "Auto-shift by time of day & DND",
                     style = MaterialTheme.typography.bodySmall,

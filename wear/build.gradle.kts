@@ -20,11 +20,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.still.theme.watchface"
+        applicationId = "com.northlight.wisp.watchface"
         minSdk = 33
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.0.0"
+        versionCode = 20
+        versionName = "1.1.0"
     }
 
     val releaseKeystorePath = resolveSecret("STILL_KEYSTORE_PATH")
