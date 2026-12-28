@@ -7,9 +7,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
 import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.ContextCompat
@@ -30,8 +34,16 @@ object InstalledAppsRepository {
     @Volatile
     private var receiverRegistered = false
 
+    @Volatile
+    private var lastPackageSequence = -1
+
+    private var launcherCallback: LauncherApps.Callback? = null
+    private var packageReceiver: BroadcastReceiver? = null
+
     suspend fun refresh(context: Context): List<InstalledApp> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
+        lastPackageSequence = runCatching { pm.getChangedPackages(0)?.sequenceNumber ?: lastPackageSequence }
+            .getOrDefault(lastPackageSequence)
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
@@ -62,13 +74,59 @@ object InstalledAppsRepository {
         list
     }
 
+    /**
+     * O(1) check using PackageManager.getChangedPackages — refreshes only when an app was
+     * actually installed, removed, or updated since the last scan.
+     */
+    suspend fun refreshIfChanged(context: Context) {
+        if (_apps.value.isEmpty()) {
+            refresh(context)
+            return
+        }
+        val prevSeq = lastPackageSequence
+        val changed = runCatching {
+            context.packageManager.getChangedPackages(if (prevSeq >= 0) prevSeq else 0)
+        }.getOrNull()
+        if (changed != null && (prevSeq < 0 || changed.sequenceNumber != prevSeq || changed.packageNames.isNotEmpty())) {
+            lastPackageSequence = changed.sequenceNumber
+            refresh(context)
+        }
+    }
+
     fun registerPackageObserver(context: Context, onChanged: () -> Unit) {
         if (receiverRegistered) return
         val appCtx = context.applicationContext
+
+        // Primary: official LauncherApps.Callback (most reliable on Android 13–17 for Play Store installs)
+        val launcherApps = appCtx.getSystemService(LauncherApps::class.java)
+        if (launcherApps != null) {
+            val cb = object : LauncherApps.Callback() {
+                override fun onPackageRemoved(packageName: String?, user: UserHandle?) = onChanged()
+                override fun onPackageAdded(packageName: String?, user: UserHandle?) = onChanged()
+                override fun onPackageChanged(packageName: String?, user: UserHandle?) = onChanged()
+                override fun onPackagesAvailable(
+                    packageNames: Array<out String>?,
+                    user: UserHandle?,
+                    replacing: Boolean,
+                ) = onChanged()
+                override fun onPackagesUnavailable(
+                    packageNames: Array<out String>?,
+                    user: UserHandle?,
+                    replacing: Boolean,
+                ) = onChanged()
+            }
+            runCatching {
+                launcherApps.registerCallback(cb, Handler(Looper.getMainLooper()))
+                launcherCallback = cb
+            }
+        }
+
+        // Backup: system package broadcast receiver (RECEIVER_EXPORTED so system_server broadcasts arrive)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
             addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
             addDataScheme("package")
         }
         val receiver = object : BroadcastReceiver() {
@@ -77,9 +135,10 @@ object InstalledAppsRepository {
             }
         }
         runCatching {
-            ContextCompat.registerReceiver(appCtx, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            receiverRegistered = true
+            ContextCompat.registerReceiver(appCtx, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+            packageReceiver = receiver
         }
+        receiverRegistered = (launcherCallback != null || packageReceiver != null)
     }
 
     /**

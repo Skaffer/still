@@ -376,9 +376,7 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
             sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
         }
         lifecycleScope.launch {
-            if (InstalledAppsRepository.apps.value.isEmpty()) {
-                InstalledAppsRepository.refresh(applicationContext)
-            }
+            InstalledAppsRepository.refreshIfChanged(applicationContext)
             CircadianManager.applyIfNeeded(applicationContext, force = false)
             if (settings.value.glanceShowCalendar) refreshCalendar()
             if (settings.value.glanceShowWeather) refreshWeather(force = false)

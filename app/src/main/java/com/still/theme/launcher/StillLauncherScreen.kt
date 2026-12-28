@@ -12,6 +12,7 @@ import android.view.HapticFeedbackConstants
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -104,6 +105,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -229,6 +232,16 @@ fun StillLauncherScreen(
     // Smoothly hide Home foreground text whenever the translucent Drawer or Briefing is open
     // (only the live Still wallpaper stays glowing behind the tinted glass!).
     // Uses a draw-phase lambda for drawerPullFraction so dragging never recomposes StillLauncherScreen!
+    // Smoothly fade Home out as the App Drawer glides open (no abrupt 1-frame vanish)
+    LaunchedEffect(showDrawer) {
+        if (showDrawer) {
+            val anim = Animatable(drawerPullFractionState.floatValue)
+            anim.animateTo(0f, tween(220, easing = FastOutSlowInEasing)) {
+                drawerPullFractionState.floatValue = value
+            }
+        }
+    }
+
     val homeAlphaProvider: () -> Float = {
         when {
             showDrawer -> drawerPullFractionState.floatValue.coerceIn(0f, 1f)
@@ -383,7 +396,6 @@ fun StillLauncherScreen(
                     },
                     onSwipeUp = {
                         focusSearchOnOpen = false
-                        drawerPullFractionState.floatValue = 0f
                         showDrawer = true
                     },
                     onSwipeDown = onExpandNotifications,
@@ -400,7 +412,6 @@ fun StillLauncherScreen(
                     onOpenMediaApp = onOpenMediaApp,
                     onSearchClick = {
                         focusSearchOnOpen = true
-                        drawerPullFractionState.floatValue = 0f
                         showDrawer = true
                     },
                     cornerAction = settings.launcherCornerAction,
@@ -431,11 +442,12 @@ fun StillLauncherScreen(
             }
         }
 
-        // Translucent frosted palette-tinted App Drawer overlay (Home text hidden behind!)
+        // Translucent frosted palette-tinted App Drawer overlay (Home smoothly fades & recedes behind!)
         AnimatedVisibility(
             visible = showDrawer,
-            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 8 },
-            exit = fadeOut(tween(160)),
+            enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 6 },
+            exit = fadeOut(tween(180, easing = FastOutSlowInEasing)),
         ) {
             StillAppDrawerOverlay(
                 installedApps = installedApps,
@@ -1083,7 +1095,14 @@ private fun StillHomePage(
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 28.dp)
-            .graphicsLayer { alpha = contentAlphaProvider() },
+            .graphicsLayer {
+                val a = contentAlphaProvider()
+                alpha = a
+                // Subtle depth settle as Home yields smoothly to Drawer / Briefing
+                val s = 0.968f + 0.032f * a
+                scaleX = s
+                scaleY = s
+            },
     ) {
         // Ultra-thin Watch-Face header + customizable At a Glance (subtle floating tilt depth)
         Column(
@@ -1721,8 +1740,35 @@ private fun StillAppDrawerOverlay(
                     alpha = ((1f - fadeProg * fadeProg) * exitFadeState.floatValue).coerceIn(0f, 1f)
                 }
                 .drawBehind {
-                    val dragProg = (pullRawState.floatValue / dismissThresholdPx).coerceIn(0f, 1f)
-                    drawRect(overlayBg.copy(alpha = (overlayBg.alpha * (1f - dragProg * 0.45f)).coerceIn(0.32f, 1f)))
+                    val raw = pullRawState.floatValue
+                    val dragProg = (raw / dismissThresholdPx).coerceIn(0f, 1f)
+                    val baseAlpha = (overlayBg.alpha * (1f - dragProg * 0.48f)).coerceIn(0.28f, 1f)
+                    val glassCol = overlayBg.copy(alpha = baseAlpha)
+                    if (raw <= 1f) {
+                        drawRect(color = glassCol)
+                    } else {
+                        // Soft feathered top gradient edge — eliminates the sharp horizontal cut line!
+                        val featherRatio = (raw / (dismissThresholdPx * 0.55f)).coerceIn(0f, 1f)
+                        val featherTop = 96.dp.toPx() * featherRatio
+                        val featherBot = 52.dp.toPx() * featherRatio
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.34f to glassCol.copy(alpha = baseAlpha * 0.22f),
+                                0.72f to glassCol.copy(alpha = baseAlpha * 0.72f),
+                                1f to glassCol,
+                                startY = -featherTop,
+                                endY = featherBot,
+                            ),
+                            topLeft = Offset(0f, -featherTop),
+                            size = Size(size.width, featherTop + featherBot),
+                        )
+                        drawRect(
+                            color = glassCol,
+                            topLeft = Offset(0f, featherBot - 1f),
+                            size = Size(size.width, (size.height - featherBot + 2f).coerceAtLeast(0f)),
+                        )
+                    }
                 }
                 .statusBarsPadding()
                 .navigationBarsPadding()
