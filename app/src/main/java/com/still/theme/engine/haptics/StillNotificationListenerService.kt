@@ -13,6 +13,7 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import com.still.theme.core.storage.StillDatabase
 import com.still.theme.core.storage.StillPreferences
+import com.still.theme.launcher.CircadianManager
 import com.still.theme.launcher.MediaGlanceInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +93,13 @@ class StillNotificationListenerService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         refreshUnreadPackages()
         refreshActiveMedia()
+    }
+
+    override fun onInterruptionFilterChanged(interruptionFilter: Int) {
+        super.onInterruptionFilterChanged(interruptionFilter)
+        scope.launch {
+            CircadianManager.applyIfNeeded(applicationContext, force = false)
+        }
     }
 
     private fun refreshActiveMedia() {

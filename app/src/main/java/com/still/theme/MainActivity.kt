@@ -47,9 +47,13 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_AMBIENT, false) == true) {
             ambientSignal.intValue += 1
         }
+        if (intent?.getBooleanExtra(EXTRA_OPEN_PACKS, false) == true) {
+            viewModel.selectTab(com.still.theme.ui.StudioTab.PACKS)
+        }
     }
 
     companion object {
         const val EXTRA_OPEN_AMBIENT = "com.still.theme.EXTRA_OPEN_AMBIENT"
+        const val EXTRA_OPEN_PACKS = "com.still.theme.EXTRA_OPEN_PACKS"
     }
 }

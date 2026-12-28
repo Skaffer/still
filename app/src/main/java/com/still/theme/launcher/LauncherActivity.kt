@@ -106,6 +106,8 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
             if (snap.launcherRssFeeds.isNotEmpty()) refreshBriefing()
             if (snap.glanceShowCalendar) refreshCalendar()
             if (snap.glanceShowWeather) refreshWeather(force = false)
+            CircadianManager.applyIfNeeded(applicationContext, force = false)
+            CircadianManager.syncSchedule(applicationContext, snap.circadianConfig.enabled)
         }
         InstalledAppsRepository.registerPackageObserver(applicationContext) {
             lifecycleScope.launch { InstalledAppsRepository.refresh(applicationContext) }
@@ -188,6 +190,56 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                             }
                         )
+                    },
+                    onOpenCircadianSettings = {
+                        startActivity(
+                            Intent(this@LauncherActivity, MainActivity::class.java).apply {
+                                putExtra(MainActivity.EXTRA_OPEN_PACKS, true)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            }
+                        )
+                    },
+                    onToggleCircadianEnabled = { enabled ->
+                        lifecycleScope.launch {
+                            val updated = settings.value.circadianConfig.copy(enabled = enabled)
+                            prefs.setCircadianConfig(updated)
+                            CircadianManager.syncSchedule(applicationContext, enabled)
+                            if (enabled) CircadianManager.applyIfNeeded(applicationContext, force = true)
+                        }
+                    },
+                    onCreateFolder = { name ->
+                        val clean = name.trim()
+                        if (clean.isNotBlank()) {
+                            lifecycleScope.launch {
+                                val next = settings.value.launcherFolders + HomeFolder(
+                                    id = "fld_${System.currentTimeMillis()}",
+                                    name = clean,
+                                )
+                                prefs.setLauncherFolders(next)
+                            }
+                        }
+                    },
+                    onDeleteFolder = { folderId ->
+                        lifecycleScope.launch {
+                            prefs.setLauncherFolders(settings.value.launcherFolders.filterNot { it.id == folderId })
+                        }
+                    },
+                    onToggleAppInFolder = { folderId, pkg ->
+                        lifecycleScope.launch {
+                            val updated = settings.value.launcherFolders.map { folder ->
+                                if (folder.id != folderId) {
+                                    folder.copy(packages = folder.packages.filterNot { it == pkg })
+                                } else {
+                                    val nextPkgs = if (pkg in folder.packages) {
+                                        folder.packages.filterNot { it == pkg }
+                                    } else {
+                                        folder.packages + pkg
+                                    }
+                                    folder.copy(packages = nextPkgs)
+                                }
+                            }
+                            prefs.setLauncherFolders(updated)
+                        }
                     },
                     onOpenDefaultHomeSettings = {
                         InstalledAppsRepository.openDefaultHomeSettings(this@LauncherActivity)
@@ -309,6 +361,7 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
         }
         lifecycleScope.launch {
             InstalledAppsRepository.refresh(applicationContext)
+            CircadianManager.applyIfNeeded(applicationContext, force = false)
             if (settings.value.glanceShowCalendar) refreshCalendar()
             if (settings.value.glanceShowWeather) refreshWeather(force = false)
         }

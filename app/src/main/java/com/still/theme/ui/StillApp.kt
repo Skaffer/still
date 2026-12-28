@@ -197,6 +197,7 @@ fun StillApp(
                     viewModel = viewModel,
                     activePack = activePack,
                     savedPacks = savedPacks,
+                    circadianConfig = settings.circadianConfig,
                     isBusy = isBusy,
                 )
                 StudioTab.WALLPAPER -> WallpaperStudioScreen(

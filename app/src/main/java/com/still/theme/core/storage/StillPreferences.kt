@@ -14,6 +14,8 @@ import com.still.theme.core.model.HapticSpec
 import com.still.theme.core.model.RefreshSchedule
 import com.still.theme.core.model.ThemePack
 import com.still.theme.core.model.WallpaperSpec
+import com.still.theme.launcher.CircadianConfig
+import com.still.theme.launcher.HomeFolder
 import com.still.theme.launcher.RssFeedSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -42,6 +44,8 @@ data class StillSettingsSnapshot(
     val launcherRssFeeds: List<RssFeedSource> = emptyList(),
     val launcherAppLaunchCounts: Map<String, Int> = emptyMap(),
     val launcherCornerAction: String = "GEMINI",
+    val launcherFolders: List<HomeFolder> = emptyList(),
+    val circadianConfig: CircadianConfig = CircadianConfig(),
     val launcherShowSecondsOrAlarm: Boolean = true,
     val glanceShowWeather: Boolean = true,
     val glanceShowCalendar: Boolean = true,
@@ -83,6 +87,8 @@ class StillPreferences(private val context: Context) {
         val LAUNCHER_RSS_FEEDS = stringPreferencesKey("launcher_rss_feeds")
         val LAUNCHER_LAUNCH_COUNTS = stringPreferencesKey("launcher_launch_counts")
         val LAUNCHER_CORNER_ACTION = stringPreferencesKey("launcher_corner_action")
+        val LAUNCHER_FOLDERS = stringPreferencesKey("launcher_folders")
+        val CIRCADIAN_CONFIG = stringPreferencesKey("circadian_config")
         val GLANCE_SHOW_WEATHER = booleanPreferencesKey("glance_show_weather")
         val GLANCE_SHOW_CALENDAR = booleanPreferencesKey("glance_show_calendar")
         val GLANCE_SHOW_MEDIA = booleanPreferencesKey("glance_show_media")
@@ -134,6 +140,14 @@ class StillPreferences(private val context: Context) {
             runCatching { json.decodeFromString<Map<String, Int>>(it) }.getOrNull()
         } ?: emptyMap()
 
+        val folders = prefs[Keys.LAUNCHER_FOLDERS]?.let {
+            runCatching { json.decodeFromString<List<HomeFolder>>(it) }.getOrNull()
+        } ?: emptyList()
+
+        val circadian = prefs[Keys.CIRCADIAN_CONFIG]?.let {
+            runCatching { json.decodeFromString<CircadianConfig>(it) }.getOrNull()
+        } ?: CircadianConfig()
+
         StillSettingsSnapshot(
             activeLiveWallpaper = wp,
             lastSavedWallpaper = savedWp,
@@ -154,6 +168,8 @@ class StillPreferences(private val context: Context) {
             launcherRssFeeds = rssFeeds,
             launcherAppLaunchCounts = launchCounts,
             launcherCornerAction = prefs[Keys.LAUNCHER_CORNER_ACTION] ?: "GEMINI",
+            launcherFolders = folders,
+            circadianConfig = circadian,
             glanceShowWeather = prefs[Keys.GLANCE_SHOW_WEATHER] ?: true,
             glanceShowCalendar = prefs[Keys.GLANCE_SHOW_CALENDAR] ?: true,
             glanceShowMedia = prefs[Keys.GLANCE_SHOW_MEDIA] ?: true,
@@ -292,6 +308,18 @@ class StillPreferences(private val context: Context) {
     suspend fun setLauncherCornerAction(action: String) {
         context.stillDataStore.edit { prefs ->
             prefs[Keys.LAUNCHER_CORNER_ACTION] = action.ifBlank { "GEMINI" }
+        }
+    }
+
+    suspend fun setLauncherFolders(folders: List<HomeFolder>) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_FOLDERS] = json.encodeToString(folders)
+        }
+    }
+
+    suspend fun setCircadianConfig(config: CircadianConfig) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.CIRCADIAN_CONFIG] = json.encodeToString(config)
         }
     }
 

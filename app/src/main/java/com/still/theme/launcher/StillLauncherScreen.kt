@@ -15,8 +15,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -158,6 +160,11 @@ fun StillLauncherScreen(
     onExpandNotifications: () -> Unit,
     onOpenAmbient: () -> Unit,
     onOpenStudio: () -> Unit,
+    onOpenCircadianSettings: () -> Unit,
+    onToggleCircadianEnabled: (Boolean) -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onToggleAppInFolder: (String, String) -> Unit,
     onOpenDefaultHomeSettings: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
@@ -201,6 +208,8 @@ fun StillLauncherScreen(
     var showHomeMenu by remember { mutableStateOf(false) }
     var showAddFeedDialog by remember { mutableStateOf(false) }
     var showCornerPicker by remember { mutableStateOf(false) }
+    var showFoldersSheet by remember { mutableStateOf(false) }
+    var expandedFolderId by remember { mutableStateOf<String?>(null) }
     var actionMenuApp by remember { mutableStateOf<InstalledApp?>(null) }
 
     // Smoothly hide Home foreground text whenever the translucent Drawer or Briefing is open
@@ -259,6 +268,8 @@ fun StillLauncherScreen(
             showDrawer = false
             drawerPullFraction = 0f
             showHomeMenu = false
+            showFoldersSheet = false
+            expandedFolderId = null
             actionMenuApp = null
             if (pagerState.currentPage != 1) {
                 pagerState.animateScrollToPage(1)
@@ -320,6 +331,12 @@ fun StillLauncherScreen(
                     activeMedia = if (settings.glanceShowMedia) activeMedia else null,
                     showBatteryAlarm = settings.glanceShowBatteryAlarm,
                     favoriteApps = favoriteApps,
+                    folders = settings.launcherFolders,
+                    expandedFolderId = expandedFolderId,
+                    onToggleFolder = { id ->
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        expandedFolderId = if (expandedFolderId == id) null else id
+                    },
                     unreadPackages = unreadPackages,
                     showMonochromeIcons = settings.launcherShowMonochromeIcons,
                     hasBriefingFeeds = settings.launcherRssFeeds.isNotEmpty(),
@@ -342,7 +359,10 @@ fun StillLauncherScreen(
                         showDrawer = true
                     },
                     onSwipeDown = onExpandNotifications,
-                    onOpenApp = onOpenApp,
+                    onOpenApp = { app ->
+                        expandedFolderId = null
+                        onOpenApp(app)
+                    },
                     onLongPressApp = { app ->
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         actionMenuApp = app
@@ -446,6 +466,26 @@ fun StillLauncherScreen(
                 SheetActionRow("Manage Briefing Feeds", "${settings.launcherRssFeeds.size} RSS source(s)", ink, inkMuted) {
                     showHomeMenu = false
                     showAddFeedDialog = true
+                }
+                SheetActionRow("Manage Inline Folders", "${settings.launcherFolders.size} folder(s) on Home", ink, inkMuted) {
+                    showHomeMenu = false
+                    showFoldersSheet = true
+                }
+                val activeCircadianSlot = remember(settings.circadianConfig) {
+                    CircadianManager.resolveActiveSlot(
+                        hourOfDay = CircadianManager.currentHourOfDay(),
+                        isDndActive = false,
+                        config = settings.circadianConfig,
+                    )
+                }
+                SheetActionRow(
+                    title = if (settings.circadianConfig.enabled) "Circadian Still · ${activeCircadianSlot.displayName}" else "Circadian Still · Off",
+                    subtitle = "Auto-switch wallpaper, tint & sound by time of day or DND",
+                    ink = ink,
+                    inkMuted = inkMuted,
+                ) {
+                    showHomeMenu = false
+                    onOpenCircadianSettings()
                 }
                 SheetActionRow("Switch Default Launcher", "Return to Pixel Launcher anytime", ink, inkMuted) {
                     showHomeMenu = false
@@ -561,6 +601,35 @@ fun StillLauncherScreen(
                     onToggleFavorite(app.packageName)
                     actionMenuApp = null
                 }
+                if (settings.launcherFolders.isNotEmpty()) {
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(hairline))
+                    Text("FOLDERS", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp), color = inkSubtle)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        settings.launcherFolders.forEach { folder ->
+                            val inside = app.packageName in folder.packages
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(if (inside) accent.copy(alpha = 0.2f) else Color.Transparent)
+                                    .border(1.dp, if (inside) accent else hairline, RoundedCornerShape(100.dp))
+                                    .clickable {
+                                        onToggleAppInFolder(folder.id, app.packageName)
+                                        actionMenuApp = null
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    text = if (inside) "✓ ${folder.name}" else "+ ${folder.name}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (inside) accent else inkMuted,
+                                )
+                            }
+                        }
+                    }
+                }
                 SheetActionRow(
                     title = if (isHidden) "Unhide app" else "Hide from App Drawer",
                     subtitle = if (isHidden) "Restore to alphabetical drawer" else "Accessible via 'Show hidden' in drawer",
@@ -580,6 +649,71 @@ fun StillLauncherScreen(
                     actionMenuApp = null
                 }
                 Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+    }
+
+    if (showFoldersSheet) {
+        var newName by remember { mutableStateOf("") }
+        ModalBottomSheet(
+            onDismissRequest = { showFoldersSheet = false },
+            containerColor = cardBg,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("INLINE FOLDERS", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp), color = inkSubtle)
+                Text(
+                    "Folders sit beside your Home favorites and expand smoothly inline. Long-press any app to add or remove it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = inkMuted,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("New folder name") },
+                        placeholder = { Text("e.g. Audio, Transit") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        enabled = newName.isNotBlank(),
+                        onClick = {
+                            onCreateFolder(newName)
+                            newName = ""
+                        },
+                    ) { Text("ADD", color = accent) }
+                }
+                settings.launcherFolders.forEach { folder ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, hairline, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(folder.name, style = MaterialTheme.typography.bodyMedium, color = ink)
+                            Text("${folder.packages.size} app(s)", style = MaterialTheme.typography.labelSmall, color = inkSubtle)
+                        }
+                        IconButton(onClick = {
+                            if (expandedFolderId == folder.id) expandedFolderId = null
+                            onDeleteFolder(folder.id)
+                        }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Delete folder", tint = inkMuted, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(18.dp))
             }
         }
     }
@@ -736,6 +870,9 @@ private fun StillHomePage(
     activeMedia: MediaGlanceInfo?,
     showBatteryAlarm: Boolean,
     favoriteApps: List<InstalledApp>,
+    folders: List<HomeFolder>,
+    expandedFolderId: String?,
+    onToggleFolder: (String) -> Unit,
     unreadPackages: Set<String>,
     showMonochromeIcons: Boolean,
     hasBriefingFeeds: Boolean,
@@ -991,6 +1128,125 @@ private fun StillHomePage(
                                 .clip(CircleShape)
                                 .background(accent)
                         )
+                    }
+                }
+            }
+
+            // Minimal inline accordion folders (expand smoothly with subtle hairline rail)
+            folders.forEach { folder ->
+                val isExpanded = expandedFolderId == folder.id
+                val folderApps = remember(folder.packages, installedApps) {
+                    val byPkg = installedApps.associateBy { it.packageName }
+                    folder.packages.mapNotNull { byPkg[it] }
+                }
+                val hasUnreadInside = folder.packages.any { it in unreadPackages }
+                Column(horizontalAlignment = hAlign) {
+                    Row(
+                        modifier = Modifier
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onToggleFolder(folder.id) },
+                            )
+                            .padding(vertical = 2.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = if (isExpanded) "−" else "+",
+                            style = TextStyle(
+                                color = accent.copy(alpha = 0.85f),
+                                fontSize = 16.sp,
+                                fontFamily = FontFamily.Monospace,
+                                shadow = textShadow,
+                            ),
+                        )
+                        Text(
+                            text = folder.name,
+                            style = TextStyle(
+                                color = if (isExpanded) accent else ink.copy(alpha = 0.88f),
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Light,
+                                fontFamily = FontFamily.SansSerif,
+                                letterSpacing = 0.6.sp,
+                                shadow = textShadow,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (hasUnreadInside && !isExpanded) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(accent)
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = isExpanded,
+                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(160)) + fadeOut(tween(120)),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            // Subtle vertical accent hairline guide rail
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(((folderApps.size.coerceAtLeast(1)) * 34).dp)
+                                    .background(accent.copy(alpha = 0.45f))
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (folderApps.isEmpty()) {
+                                    Text(
+                                        text = "Long-press any app to add",
+                                        style = MaterialTheme.typography.labelSmall.copy(shadow = textShadow),
+                                        color = inkSubtle,
+                                    )
+                                } else {
+                                    folderApps.forEach { fApp ->
+                                        val fUnread = fApp.packageName in unreadPackages
+                                        Row(
+                                            modifier = Modifier
+                                                .combinedClickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = { onOpenApp(fApp) },
+                                                    onLongClick = { onLongPressApp(fApp) },
+                                                ),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            if (showMonochromeIcons && fApp.icon != null) {
+                                                MonochromeAppIcon(drawable = fApp.icon, tint = ink, sizeDp = 17)
+                                            }
+                                            Text(
+                                                text = fApp.label,
+                                                style = TextStyle(
+                                                    color = ink.copy(alpha = 0.88f),
+                                                    fontSize = 18.sp,
+                                                    fontWeight = FontWeight.Light,
+                                                    shadow = textShadow,
+                                                ),
+                                                maxLines = 1,
+                                            )
+                                            if (fUnread) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(accent)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

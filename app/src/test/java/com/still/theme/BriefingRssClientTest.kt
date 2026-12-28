@@ -1,6 +1,9 @@
 package com.still.theme
 
 import com.still.theme.launcher.BriefingRssClient
+import com.still.theme.launcher.CircadianConfig
+import com.still.theme.launcher.CircadianManager
+import com.still.theme.launcher.CircadianSlot
 import com.still.theme.launcher.WeatherGlanceClient
 import com.still.theme.launcher.WeatherResult
 import org.junit.Assert.assertEquals
@@ -47,5 +50,25 @@ class BriefingRssClientTest {
         assertEquals("Clear", WeatherGlanceClient.wmoCodeToLabel(0))
         assertEquals("Snow", WeatherGlanceClient.wmoCodeToLabel(71))
         assertEquals("Partly Cloudy", sample.conditionLabel)
+    }
+
+    @Test
+    fun circadianResolvesTimeAndDndSlotsCorrectly() {
+        val cfg = CircadianConfig(
+            enabled = true,
+            morningHour = 6,
+            dayHour = 11,
+            nightHour = 20,
+            morningPackId = "m",
+            dayPackId = "d",
+            nightPackId = "n",
+            focusPackId = "f",
+        )
+        assertEquals(CircadianSlot.MORNING, CircadianManager.resolveActiveSlot(7, false, cfg))
+        assertEquals(CircadianSlot.DAY, CircadianManager.resolveActiveSlot(14, false, cfg))
+        assertEquals(CircadianSlot.NIGHT, CircadianManager.resolveActiveSlot(22, false, cfg))
+        assertEquals(CircadianSlot.NIGHT, CircadianManager.resolveActiveSlot(2, false, cfg))
+        assertEquals(CircadianSlot.FOCUS, CircadianManager.resolveActiveSlot(14, true, cfg))
+        assertEquals(CircadianSlot.DAY, CircadianManager.resolveActiveSlot(14, true, cfg.copy(focusPackId = null)))
     }
 }

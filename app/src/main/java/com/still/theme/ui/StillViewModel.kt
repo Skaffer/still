@@ -550,6 +550,31 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openWriteSettings() = SoundApplier.openWriteSettingsPermission(context)
 
+    // --- Circadian Still ---
+    fun updateCircadianConfig(transform: (com.still.theme.launcher.CircadianConfig) -> com.still.theme.launcher.CircadianConfig) {
+        viewModelScope.launch {
+            val next = transform(settings.value.circadianConfig)
+            prefs.setCircadianConfig(next)
+            com.still.theme.launcher.CircadianManager.syncSchedule(context, next.enabled)
+            if (next.enabled) {
+                com.still.theme.launcher.CircadianManager.applyIfNeeded(context, force = false)
+            }
+        }
+    }
+
+    fun previewCircadianSlot(slot: com.still.theme.launcher.CircadianSlot) {
+        viewModelScope.launch {
+            val applied = com.still.theme.launcher.CircadianManager.applyIfNeeded(context, force = true, overrideSlot = slot)
+            if (applied != null) {
+                val packId = settings.value.circadianConfig.packIdFor(slot)
+                savedPacks.value.firstOrNull { it.id == packId }?.let { _activePack.value = it }
+                _messages.tryEmit("Previewing ${slot.displayName} theme")
+            } else {
+                _messages.tryEmit("Assign a saved pack to ${slot.displayName} first")
+            }
+        }
+    }
+
     fun openRingtonePickerForPending() {
         val pending = _pendingWriteSettings.value ?: return
         SoundApplier.openRingtonePicker(context, pending.mode, pending.savedUri)
