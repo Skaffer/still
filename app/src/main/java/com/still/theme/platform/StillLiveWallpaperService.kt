@@ -1,6 +1,7 @@
 package com.still.theme.platform
 
 import android.app.WallpaperColors
+import android.app.WallpaperManager
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -11,6 +12,7 @@ import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
+import android.os.Bundle
 import android.os.PowerManager
 import android.service.wallpaper.WallpaperService
 import android.view.MotionEvent
@@ -27,6 +29,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,11 +53,15 @@ class StillLiveWallpaperService : WallpaperService() {
 
         private val running = AtomicBoolean(false)
         private val visible = AtomicBoolean(false)
+        private val frameWakeLock = Object()
         private var renderThread: Thread? = null
         private var prefsJob: Job? = null
         private var currentHolder: SurfaceHolder? = null
         private var surfaceWidth = 1
         private var surfaceHeight = 1
+
+        @Volatile
+        private var lastTapMs = 0L
 
         @Volatile
         private var activeSpec = WallpaperSpec()
@@ -89,18 +97,25 @@ class StillLiveWallpaperService : WallpaperService() {
             setTouchEventsEnabled(true)
             val prefs = StillPreferences(applicationContext)
             prefsJob = scope.launch {
-                prefs.snapshot.collectLatest { snap ->
-                    val prevPalette = activeSpec.paletteId
-                    val prevShift = activeSpec.accentShift
-                    activeSpec = snap.activeLiveWallpaper
-                    schedule = snap.refreshSchedule
-                    activeDayPhase = computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
-                    renderer?.updateSpec(activeSpec, activeDayPhase)
-                    updateSensorRegistration()
-                    if (prevPalette != activeSpec.paletteId || prevShift != activeSpec.accentShift) {
-                        notifyColorsChanged()
+                prefs.snapshot
+                    .map { Triple(it.activeLiveWallpaper, it.refreshSchedule, it.dayPhase) }
+                    .distinctUntilChanged()
+                    .collectLatest { (wp, sched, phase) ->
+                        val prevPalette = activeSpec.paletteId
+                        val prevShift = activeSpec.accentShift
+                        val prevTilt = activeSpec.tiltParallax
+                        activeSpec = wp
+                        schedule = sched
+                        activeDayPhase = computeEffectiveDayPhase(sched, phase)
+                        renderer?.updateSpec(activeSpec, activeDayPhase)
+                        if (prevTilt != wp.tiltParallax) {
+                            updateSensorRegistration()
+                        }
+                        wakeRenderLoop()
+                        if (prevPalette != activeSpec.paletteId || prevShift != activeSpec.accentShift) {
+                            notifyColorsChanged()
+                        }
                     }
-                }
             }
         }
 
@@ -114,6 +129,7 @@ class StillLiveWallpaperService : WallpaperService() {
             currentHolder = holder
             surfaceWidth = width.coerceAtLeast(1)
             surfaceHeight = height.coerceAtLeast(1)
+            wakeRenderLoop()
             startRenderLoop()
         }
 
@@ -126,6 +142,7 @@ class StillLiveWallpaperService : WallpaperService() {
                     activeDayPhase = currentDayPhaseFromClock()
                     renderer?.updateSpec(activeSpec, activeDayPhase)
                 }
+                wakeRenderLoop()
                 startRenderLoop()
             } else {
                 stopRenderLoop()
@@ -152,11 +169,40 @@ class StillLiveWallpaperService : WallpaperService() {
 
         override fun onTouchEvent(event: MotionEvent) {
             super.onTouchEvent(event)
-            if (event.actionMasked == MotionEvent.ACTION_DOWN && activeSpec.touchRipples && !powerManager.isPowerSaveMode) {
-                val u = (event.x / surfaceWidth.coerceAtLeast(1)).coerceIn(0f, 1f)
-                val v = (1f - event.y / surfaceHeight.coerceAtLeast(1)).coerceIn(0f, 1f)
-                renderer?.triggerTouch(u, v)
-                hapticFeedback.playTapFeedback(intensity = 0.28f, crispness = 0.5f)
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                triggerTapRipple(event.x, event.y)
+            }
+        }
+
+        override fun onCommand(
+            action: String?,
+            x: Int,
+            y: Int,
+            z: Int,
+            extras: Bundle?,
+            resultRequested: Boolean,
+        ): Bundle? {
+            if (action == WallpaperManager.COMMAND_TAP) {
+                triggerTapRipple(x.toFloat(), y.toFloat())
+            }
+            return super.onCommand(action, x, y, z, extras, resultRequested)
+        }
+
+        private fun triggerTapRipple(x: Float, y: Float) {
+            if (!activeSpec.touchRipples || powerManager.isPowerSaveMode) return
+            val now = System.currentTimeMillis()
+            if (now - lastTapMs <= 120L) return
+            lastTapMs = now
+            val u = (x / surfaceWidth.coerceAtLeast(1)).coerceIn(0f, 1f)
+            val v = (1f - y / surfaceHeight.coerceAtLeast(1)).coerceIn(0f, 1f)
+            renderer?.triggerTouch(u, v)
+            wakeRenderLoop()
+            hapticFeedback.playTapFeedback(intensity = 0.26f, crispness = 0.45f)
+        }
+
+        private fun wakeRenderLoop() {
+            synchronized(frameWakeLock) {
+                frameWakeLock.notifyAll()
             }
         }
 
@@ -170,7 +216,11 @@ class StillLiveWallpaperService : WallpaperService() {
         ) {
             super.onOffsetsChanged(xOffset, yOffset, xOffsetStep, yOffsetStep, xPixelOffset, yPixelOffset)
             if (!activeSpec.tiltParallax) return
-            pageOffsetX = (xOffset - 0.5f) * 0.8f
+            val next = (xOffset - 0.5f) * 0.8f
+            if (kotlin.math.abs(next - pageOffsetX) > 0.002f) {
+                pageOffsetX = next
+                wakeRenderLoop()
+            }
         }
 
         override fun onSensorChanged(event: SensorEvent) {
@@ -186,8 +236,13 @@ class StillLiveWallpaperService : WallpaperService() {
                 baseTiltX += (gx - baseTiltX) * 0.012f
                 baseTiltY += (gy - baseTiltY) * 0.012f
             }
-            targetTiltX = (-(gx - baseTiltX) * 2.2f).coerceIn(-1f, 1f)
-            targetTiltY = ((gy - baseTiltY) * 2.2f).coerceIn(-1f, 1f)
+            val nextX = (-(gx - baseTiltX) * 2.2f).coerceIn(-1f, 1f)
+            val nextY = ((gy - baseTiltY) * 2.2f).coerceIn(-1f, 1f)
+            if (kotlin.math.abs(nextX - targetTiltX) > 0.006f || kotlin.math.abs(nextY - targetTiltY) > 0.006f) {
+                targetTiltX = nextX
+                targetTiltY = nextY
+                wakeRenderLoop()
+            }
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -196,11 +251,12 @@ class StillLiveWallpaperService : WallpaperService() {
             if (visible.get() && activeSpec.tiltParallax && !powerManager.isPowerSaveMode) {
                 baselineInitialized = false
                 gravitySensor?.let {
-                    sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+                    sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
                 }
             } else {
                 unregisterSensors()
                 renderer?.updateTilt(0f, 0f)
+                wakeRenderLoop()
             }
         }
 
@@ -318,14 +374,24 @@ class StillLiveWallpaperService : WallpaperService() {
                         EGL14.eglSwapBuffers(display, eglSurface)
 
                         if (powerSave) {
-                            Thread.sleep(500L)
+                            synchronized(frameWakeLock) { frameWakeLock.wait(500L) }
                         } else {
                             val recentlyMoved = (frameStartNs - lastActiveParallaxNs) < 600_000_000L
                             val touchActive = glRenderer.isTouchAnimating()
-                            val targetFrameMs = if (isParallaxMoving || recentlyMoved || touchActive) 16L else 33L
-                            val frameMs = (System.nanoTime() - frameStartNs) / 1_000_000L
-                            if (frameMs < targetFrameMs) {
-                                Thread.sleep(targetFrameMs - frameMs)
+                            val activeInteraction = isParallaxMoving || recentlyMoved || touchActive
+                            val isStaticHold = !activeInteraction && activeSpec.motionSpeed <= 0.01f
+                            if (isStaticHold) {
+                                // True 0 Hz static hold until spec, tilt, swipe, or tap wakes us
+                                synchronized(frameWakeLock) { frameWakeLock.wait(2000L) }
+                            } else {
+                                // 60 Hz during tilt/swipe/tap; calm 20 Hz when resting gently
+                                val targetFrameMs = if (activeInteraction) 16L else 50L
+                                val frameMs = (System.nanoTime() - frameStartNs) / 1_000_000L
+                                if (frameMs < targetFrameMs) {
+                                    synchronized(frameWakeLock) {
+                                        frameWakeLock.wait(targetFrameMs - frameMs)
+                                    }
+                                }
                             }
                         }
                     }
@@ -350,6 +416,7 @@ class StillLiveWallpaperService : WallpaperService() {
 
         private fun stopRenderLoop() {
             running.set(false)
+            wakeRenderLoop()
             renderThread?.interrupt()
             renderThread = null
         }

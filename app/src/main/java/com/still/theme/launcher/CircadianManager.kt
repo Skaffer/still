@@ -4,8 +4,8 @@ import android.app.NotificationManager
 import android.content.Context
 import android.provider.Settings
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.still.theme.core.model.ThemePack
@@ -132,14 +132,49 @@ object CircadianManager {
         }
     }
 
-    fun syncSchedule(context: Context, enabled: Boolean) {
+    /**
+     * Computes milliseconds from `now` until the next Circadian slot boundary (Morning / Day / Night).
+     * Always returns at least 60 seconds so WorkManager never tight-loops on exact boundary timestamps.
+     */
+    fun millisUntilNextBoundary(now: Calendar, config: CircadianConfig): Long {
+        val boundaries = listOf(
+            config.morningHour.coerceIn(0, 23),
+            config.dayHour.coerceIn(0, 23),
+            config.nightHour.coerceIn(0, 23),
+        ).distinct().sorted()
+
+        val nowMs = now.timeInMillis
+        var bestDelay = Long.MAX_VALUE
+        for (hour in boundaries) {
+            val cand = (now.clone() as Calendar).apply {
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 5)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= nowMs + 10_000L) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+            val diff = cand.timeInMillis - nowMs
+            if (diff in 1L until bestDelay) {
+                bestDelay = diff
+            }
+        }
+        return if (bestDelay == Long.MAX_VALUE) TimeUnit.HOURS.toMillis(6L) else bestDelay.coerceAtLeast(60_000L)
+    }
+
+    fun syncSchedule(context: Context, enabled: Boolean, configOverride: CircadianConfig? = null) {
         val wm = WorkManager.getInstance(context.applicationContext)
         if (!enabled) {
             wm.cancelUniqueWork(WORK_NAME)
             return
         }
-        val req = PeriodicWorkRequestBuilder<CircadianWorker>(15L, TimeUnit.MINUTES).build()
-        wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
+        val cfg = configOverride ?: CircadianConfig()
+        val delayMs = millisUntilNextBoundary(Calendar.getInstance(), cfg)
+        val req = OneTimeWorkRequestBuilder<CircadianWorker>()
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            .build()
+        wm.enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, req)
     }
 }
 
@@ -149,6 +184,8 @@ class CircadianWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         CircadianManager.applyIfNeeded(applicationContext, force = false)
+        val cfg = StillPreferences(applicationContext).snapshot.first().circadianConfig
+        CircadianManager.syncSchedule(applicationContext, enabled = cfg.enabled, configOverride = cfg)
         return Result.success()
     }
 }

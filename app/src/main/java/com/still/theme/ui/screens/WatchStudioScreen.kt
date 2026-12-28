@@ -41,7 +41,6 @@ import com.still.theme.core.model.MinimalPalettes
 import com.still.theme.core.model.WallpaperSpec
 import com.still.theme.core.model.WallpaperStyle
 import com.still.theme.core.model.WatchClockStyle
-import com.still.theme.core.model.WatchFaceSpec
 import com.still.theme.platform.DownloadState
 import com.still.theme.ui.StillViewModel
 import com.still.theme.ui.components.HairlineDivider
@@ -61,7 +60,6 @@ import kotlin.math.sin
 fun WatchStudioScreen(
     viewModel: StillViewModel,
     wallpaperSpec: WallpaperSpec,
-    watchSpec: WatchFaceSpec,
     dayPhase: Float,
     isBusy: Boolean,
 ) {

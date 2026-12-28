@@ -296,69 +296,123 @@ object WallpaperShaders {
     """.trimIndent()
 
     /**
-     * 3. Solar Corona — razor-thin luminous crescent / eclipse halo resting in quiet upper-center space,
-     * framed by delicate orbiting coronal micro-rays and soft velvet dark core.
+     * 3. Solar Corona — Magnetic Corona Loops: a pure OLED eclipse disc framed by
+     * sweeping eccentric elliptical orbital filaments, traveling specular glints,
+     * a gliding diamond-ring crescent flare, and a spiraling coronal tap wave.
      */
     private val SOLAR_CORONA_BODY = """
         void main() {
             vec2 p = aspectUv();
             float px = pxSize();
-            float radius = mix(0.20, 0.38, uScale);
-            float rayCount = mix(8.0, 32.0, uComplexity);
+            float radius = mix(0.18, 0.34, uScale);
+            float loopCount = mix(10.0, 20.0, uComplexity);
             float glowAmt = mix(0.14, 1.0, uSoftness);
-            float orbitSpeed = mix(0.06, 0.38, uMotion);
-            float s = uSeed * 0.29;
+            float orbitSpeed = mix(0.05, 0.34, uMotion);
+            float s = mod(uSeed, 997.0) * 0.29;
             float t = uTime * orbitSpeed;
 
-            // Calm asymmetric placement (slightly above center so it frames home screen clock/icons)
-            vec2 center = vec2(sin(s) * 0.06, 0.14 + cos(s * 0.9) * 0.08);
+            // Serene upper-center eclipse anchor leaving generous OLED breathing room
+            vec2 center = vec2(sin(s) * 0.04, 0.14 + cos(s * 0.9) * 0.05);
             vec2 q = p - center;
             float r = length(q);
             float angle = atan(q.y, q.x);
 
             vec3 col = uBg;
 
-            // Outer diffused atmospheric corona bloom
             float dr = r - radius;
-            float outerGlow = exp(-max(dr, 0.0) / mix(0.04, 0.18, uSoftness)) * smoothstep(radius * 0.75, radius, r);
-            // Directional crescent emphasis (brighter on one luminous arc, whispering on the far side)
             float crescentAngle = s * 0.7 + t * 0.45;
-            float crescent = 0.28 + 0.72 * pow(clamp(0.5 + 0.5 * cos(angle - crescentAngle), 0.001, 1.0), 1.6);
+            float crescent = 0.26 + 0.74 * pow(clamp(0.5 + 0.5 * cos(angle - crescentAngle), 0.001, 1.0), 1.5);
 
-            col = mix(col, uPrimary, outerGlow * (0.35 + glowAmt * 0.35) * crescent);
+            // Soft diffused outer coronal atmospheric wash
+            float outerGlow = exp(-max(dr, 0.0) / mix(0.045, 0.20, uSoftness)) * smoothstep(radius * 0.78, radius, r);
+            col = mix(col, uPrimary, outerGlow * (0.34 + glowAmt * 0.32) * crescent);
 
-            // Delicate orbiting micro-rays radiating outward from the corona rim
-            float rayMask = smoothstep(radius - 0.006, radius + 0.012, r) * exp(-max(dr, 0.0) / mix(0.08, 0.36, uScale));
-            if (rayMask > 0.004) {
-                float aShift = angle - t * 0.35 + s;
-                float sector = aShift * rayCount / 6.2831853;
-                float rayLine = abs(fract(sector) - 0.5);
-                float angularWidth = max(px * 1.4 / max(r, 0.08), 0.008);
-                float rayCore = 1.0 - smoothstep(angularWidth * 0.4, angularWidth * 1.8, rayLine * (6.2831853 / rayCount));
-                float rayVar = 0.35 + 0.65 * hash21(vec2(floor(sector), s));
-                col = mix(col, uSecondary, rayCore * rayMask * rayVar * crescent * 0.58);
+            // Touch coronal spiral wave setup
+            float tActive = (uTouchAge >= 0.0 && uTouchAge < 1.85) ? (1.0 - smoothstep(0.0, 1.85, uTouchAge)) : 0.0;
+            tActive = tActive * tActive;
+            float tRad = uTouchAge * 0.62;
+            vec2 tpRaw = uTouchPos - 0.5;
+            float asp = uResolution.x / max(uResolution.y, 1.0);
+            if (asp >= 1.0) tpRaw.x *= asp; else tpRaw.y /= asp;
+            float touchAngle = atan(tpRaw.y - center.y, tpRaw.x - center.x);
+
+            // Tight radial early-out so deep black OLED pixels skip the magnetic loop completely
+            float lineW = mix(0.85, 2.0, uSoftness) * px;
+            float haloW = mix(0.006, 0.028, uSoftness);
+            float haloCutoff = haloW * 4.0 + lineW;
+            float maxLoopR = radius * 1.68 + haloCutoff + 0.05;
+
+            if (r < maxLoopR && r > radius * 0.72) {
+                for (int i = 0; i < 20; i++) {
+                    float fi = float(i);
+                    if (fi >= loopCount) break;
+                    float norm = fi / max(loopCount - 1.0, 1.0);
+
+                    // Golden-angle tilted eccentric elliptical magnetic loops
+                    float tiltAng = fi * 2.39996 + s * 1.1 + t * (0.14 + norm * 0.16) * (mod(fi, 2.0) < 0.5 ? 1.0 : -1.0);
+                    float ca = cos(tiltAng);
+                    float sa = sin(tiltAng);
+
+                    // Slight parallax drift per orbital plane for delicate 3D depth
+                    vec2 qLoop = q + uTilt * (norm - 0.35) * 0.038;
+                    vec2 rotQ = vec2(qLoop.x * ca - qLoop.y * sa, qLoop.x * sa + qLoop.y * ca);
+
+                    float ecc = mix(1.06, 1.38, fract(fi * 0.618 + s * 0.37));
+                    float rx = radius * (1.03 + norm * 0.56) * ecc;
+                    float ry = radius * (1.01 + norm * 0.44);
+
+                    // Fast approximate Euclidean distance to the ellipse perimeter
+                    vec2 normQ = vec2(rotQ.x / max(rx, 0.001), rotQ.y / max(ry, 0.001));
+                    float ellLen = length(normQ);
+                    float ellDist = abs(ellLen - 1.0) * min(rx, ry);
+                    if (ellDist > haloCutoff) continue;
+
+                    float loopAngle = atan(rotQ.y, rotQ.x);
+                    float glintPhase = fract(loopAngle / 6.2831853 - t * (0.14 + norm * 0.08) + fi * 0.17 + s);
+                    float gp = (glintPhase - 0.5) / 0.19;
+                    float glint = exp(-gp * gp);
+
+                    // Style-native coronal flare wave spiraling organically around loops on tap
+                    float touchWave = 0.0;
+                    if (tActive > 0.001) {
+                        float dRad = (r - (radius * 0.92 + tRad * 0.48)) / 0.12;
+                        float angDiff = cos(angle - (touchAngle + uTouchAge * 1.65));
+                        touchWave = exp(-dRad * dRad) * (0.35 + 0.65 * clamp(angDiff * 0.5 + 0.5, 0.0, 1.0)) * tActive;
+                    }
+
+                    float fadeBand = (0.34 + 0.66 * crescent) * (1.0 - norm * 0.38);
+                    float core = 1.0 - smoothstep(lineW * 0.45 - px, lineW * 0.45 + px, ellDist);
+                    float energy = clamp(glint + touchWave * 1.15, 0.0, 1.35);
+                    float halo = exp(-ellDist / haloW) * glowAmt * (0.06 + energy * 0.28) * fadeBand;
+
+                    vec3 loopCol = mix(uSecondary, uAccent, clamp(0.24 + (1.0 - norm) * 0.36 + energy * 0.72, 0.0, 1.0));
+                    col = mix(col, mix(uPrimary, uAccent, 0.72), clamp(halo * 0.58, 0.0, 0.72));
+                    col = mix(col, loopCol, clamp(core * fadeBand * (0.42 + energy * 0.58), 0.0, 1.0));
+                }
             }
 
-            // Razor-thin primary luminous eclipse ring
-            float ringW = mix(1.0, 2.8, uSoftness) * px;
-            float ringCore = 1.0 - smoothstep(ringW * 0.45 - px, ringW * 0.45 + px, abs(dr));
-            float ringHalo = exp(-abs(dr) / mix(0.006, 0.028, uSoftness)) * glowAmt;
+            // Razor-thin primary eclipse rim + gliding diamond-ring crescent flare
+            float rimW = mix(1.0, 2.6, uSoftness) * px;
+            float rimCore = 1.0 - smoothstep(rimW * 0.45 - px, rimW * 0.45 + px, abs(dr));
+            float rimHalo = exp(-abs(dr) / mix(0.006, 0.026, uSoftness)) * glowAmt;
 
-            // Quiet secondary thin orbital arc slightly outside
-            float dr2 = r - (radius * 1.18);
-            float arcSpan = smoothstep(-0.2, 0.6, cos(angle - (crescentAngle + 0.45)));
-            float ring2 = (1.0 - smoothstep(px * 0.5, px * 1.8, abs(dr2))) * arcSpan * 0.42;
+            vec2 flarePt = center + vec2(cos(crescentAngle), sin(crescentAngle)) * radius;
+            float dFlare = length(p - flarePt);
+            float diamondFlare = exp(-(dFlare * dFlare) / mix(0.0014, 0.0055, uSoftness)) * (0.55 + glowAmt * 0.45);
 
-            col = mix(col, mix(uPrimary, uAccent, 0.8), ringHalo * crescent * 0.68);
-            col = mix(col, uAccent, clamp(ringCore * (0.45 + crescent * 0.55) + ring2, 0.0, 1.0));
+            col = mix(col, mix(uPrimary, uAccent, 0.85), clamp(rimHalo * crescent * 0.65, 0.0, 0.8));
+            col = mix(col, uAccent, clamp(rimCore * (0.45 + crescent * 0.55) + diamondFlare * 0.68, 0.0, 1.0));
 
-            // Velvet eclipse inner shadow disc with subtle depth parallax shift
-            vec2 discCenter = center + uTilt * 0.025 + vec2(cos(crescentAngle + 3.14159), sin(crescentAngle + 3.14159)) * 0.012;
-            float discDist = length(p - discCenter) - (radius - 0.004);
-            float innerMask = 1.0 - smoothstep(-0.008, 0.004, discDist);
-            col = mix(col, uBg, innerMask * 0.94);
+            // Velvet OLED eclipse inner shadow disc with subtle depth parallax shift
+            vec2 discCenter = center + uTilt * 0.025 + vec2(cos(crescentAngle + 3.14159), sin(crescentAngle + 3.14159)) * 0.010;
+            float discDist = length(p - discCenter) - (radius - 0.003);
+            float innerMask = 1.0 - smoothstep(-0.006, 0.003, discDist);
+            col = mix(col, uBg, innerMask * 0.96);
 
-            col = applyTouchFlare(col, 0.45);
+            // Re-stamp diamond flare glint slightly across the crescent edge
+            col = mix(col, uAccent, clamp(diamondFlare * 0.34, 0.0, 0.55));
+
+            col = applyTouchFlare(col, 0.24);
             col = applyGrain(col, 0.014);
             fragColor = vec4(col, 1.0);
         }

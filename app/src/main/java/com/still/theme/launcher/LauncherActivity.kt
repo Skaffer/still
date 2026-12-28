@@ -9,12 +9,14 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.still.theme.MainActivity
@@ -27,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
  * Minimalist Home Screen (`CATEGORY_HOME`) built into Still.
@@ -45,7 +48,7 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
     private val briefingError = MutableStateFlow<String?>(null)
     private val nextEvent = MutableStateFlow<CalendarEventInfo?>(null)
     private val weatherStatusMessage = MutableStateFlow<String?>(null)
-    private val tiltFlow = MutableStateFlow(0f to 0f)
+    private val tiltState = mutableStateOf(0f to 0f)
     private var smoothTiltX = 0f
     private var smoothTiltY = 0f
 
@@ -57,12 +60,14 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
         )
     }
 
-    @Deprecated("Deprecated in Java")
+    @Deprecated("Overrides deprecated Activity callback without adding androidx.fragment")
+    @Suppress("DEPRECATION")
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,
         grantResults: IntArray,
     ) {
+        @Suppress("DEPRECATION")
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED
         when (requestCode) {
@@ -107,7 +112,7 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
             if (snap.glanceShowCalendar) refreshCalendar()
             if (snap.glanceShowWeather) refreshWeather(force = false)
             CircadianManager.applyIfNeeded(applicationContext, force = false)
-            CircadianManager.syncSchedule(applicationContext, snap.circadianConfig.enabled)
+            CircadianManager.syncSchedule(applicationContext, snap.circadianConfig.enabled, snap.circadianConfig)
         }
         InstalledAppsRepository.registerPackageObserver(applicationContext) {
             lifecycleScope.launch { InstalledAppsRepository.refresh(applicationContext) }
@@ -123,7 +128,6 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
             val feedErr by briefingError.collectAsState()
             val upcomingEvent by nextEvent.collectAsState()
             val weatherMsg by weatherStatusMessage.collectAsState()
-            val tilt by tiltFlow.collectAsState()
             val signal by homeSignal.collectAsState()
 
             val palette = MinimalPalettes.byId(snap.activeLiveWallpaper.paletteId)
@@ -144,9 +148,18 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
                     isRefreshingBriefing = refreshing,
                     briefingError = feedErr,
                     weatherStatusMessage = weatherMsg,
-                    tiltOffset = if (snap.activeLiveWallpaper.tiltParallax) tilt else (0f to 0f),
+                    tiltProvider = {
+                        if (snap.activeLiveWallpaper.tiltParallax) tiltState.value else (0f to 0f)
+                    },
                     hasLocationPermission = WeatherGlanceClient.hasCoarseLocationPermission(this@LauncherActivity),
                     hasCalendarPermission = CalendarGlanceProvider.hasPermission(this@LauncherActivity),
+                    onOpenNotificationListenerSettings = {
+                        runCatching {
+                            startActivity(
+                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    },
                     returnHomeSignal = signal,
                     onForwardWallpaperTap = { x, y ->
                         runCatching {
@@ -360,7 +373,9 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
             sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
         }
         lifecycleScope.launch {
-            InstalledAppsRepository.refresh(applicationContext)
+            if (InstalledAppsRepository.apps.value.isEmpty()) {
+                InstalledAppsRepository.refresh(applicationContext)
+            }
             CircadianManager.applyIfNeeded(applicationContext, force = false)
             if (settings.value.glanceShowCalendar) refreshCalendar()
             if (settings.value.glanceShowWeather) refreshWeather(force = false)
@@ -378,7 +393,10 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
         val targetY = ((event.values[1] - 4.5f) / 9.81f).coerceIn(-1f, 1f)
         smoothTiltX += (targetX - smoothTiltX) * 0.12f
         smoothTiltY += (targetY - smoothTiltY) * 0.12f
-        tiltFlow.value = smoothTiltX to smoothTiltY
+        val (prevX, prevY) = tiltState.value
+        if (abs(smoothTiltX - prevX) > 0.004f || abs(smoothTiltY - prevY) > 0.004f) {
+            tiltState.value = smoothTiltX to smoothTiltY
+        }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

@@ -71,4 +71,24 @@ class BriefingRssClientTest {
         assertEquals(CircadianSlot.FOCUS, CircadianManager.resolveActiveSlot(14, true, cfg))
         assertEquals(CircadianSlot.DAY, CircadianManager.resolveActiveSlot(14, true, cfg.copy(focusPackId = null)))
     }
+
+    @Test
+    fun circadianComputesExactNextBoundaryDelay() {
+        val cfg = CircadianConfig(enabled = true, morningHour = 6, dayHour = 11, nightHour = 20)
+        val cal10 = java.util.Calendar.getInstance().apply {
+            set(2026, 11, 27, 10, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val d10 = CircadianManager.millisUntilNextBoundary(cal10, cfg)
+        // Next boundary is 11:00:05 (~60 min)
+        assertTrue("Expected ~1h, got $d10", d10 in 3_590_000L..3_620_000L)
+
+        val cal22 = java.util.Calendar.getInstance().apply {
+            set(2026, 11, 27, 22, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val d22 = CircadianManager.millisUntilNextBoundary(cal22, cfg)
+        // Next boundary wraps to 06:00:05 next morning (~8h)
+        assertTrue("Expected ~8h, got $d22", d22 in 28_790_000L..28_820_000L)
+    }
 }

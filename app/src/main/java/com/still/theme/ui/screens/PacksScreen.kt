@@ -1,5 +1,10 @@
 package com.still.theme.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
@@ -475,6 +482,7 @@ private fun CircadianStillCard(
     val activeSlot = remember(config) {
         CircadianManager.resolveActiveSlot(CircadianManager.currentHourOfDay(), false, config)
     }
+    var expanded by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -482,11 +490,13 @@ private fun CircadianStillCard(
             .clip(RoundedCornerShape(18.dp))
             .background(c.surface)
             .border(1.dp, c.hairline, RoundedCornerShape(18.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded },
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -498,77 +508,96 @@ private fun CircadianStillCard(
                     color = c.inkMuted,
                 )
             }
-            Switch(checked = config.enabled, onCheckedChange = onToggleEnabled)
-        }
-
-        HairlineDivider()
-
-        CircadianSlot.entries.forEach { slot ->
-            val pack = config.packIdFor(slot)?.let { byId[it] }
-            val pal = pack?.let { MinimalPalettes.byId(it.wallpaper.paletteId) }
-            val timeLabel = when (slot) {
-                CircadianSlot.MORNING -> "%02d:00".format(config.morningHour)
-                CircadianSlot.DAY -> "%02d:00".format(config.dayHour)
-                CircadianSlot.NIGHT -> "%02d:00".format(config.nightHour)
-                CircadianSlot.FOCUS -> "DND"
-            }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onEditSlot(slot) }
-                    .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = timeLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (config.enabled && activeSlot == slot) c.ink else c.inkSubtle,
-                    modifier = Modifier.width(42.dp),
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = c.inkSubtle,
+                    modifier = Modifier.size(20.dp),
                 )
-                if (pal != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF000000L or pal.accentHex))
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(slot.displayName, style = MaterialTheme.typography.bodyMedium, color = c.ink)
-                    Text(
-                        text = pack?.let { "${it.name} · ${it.wallpaper.style.displayName}" } ?: "Tap to assign pack",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.inkSubtle,
-                        maxLines = 1,
-                    )
-                }
-                if (pack != null) {
-                    Text(
-                        text = "TEST",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.inkMuted,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
-                            .clickable { onPreviewSlot(slot) }
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                    )
-                }
+                Switch(checked = config.enabled, onCheckedChange = onToggleEnabled)
             }
         }
 
-        HairlineDivider()
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Also sync notification sound & haptic", style = MaterialTheme.typography.bodySmall, color = c.ink)
-                Text("Requires Modify system settings", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HairlineDivider()
+
+                CircadianSlot.entries.forEach { slot ->
+                    val pack = config.packIdFor(slot)?.let { byId[it] }
+                    val pal = pack?.let { MinimalPalettes.byId(it.wallpaper.paletteId) }
+                    val timeLabel = when (slot) {
+                        CircadianSlot.MORNING -> "%02d:00".format(config.morningHour)
+                        CircadianSlot.DAY -> "%02d:00".format(config.dayHour)
+                        CircadianSlot.NIGHT -> "%02d:00".format(config.nightHour)
+                        CircadianSlot.FOCUS -> "DND"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onEditSlot(slot) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = timeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (config.enabled && activeSlot == slot) c.ink else c.inkSubtle,
+                            modifier = Modifier.width(42.dp),
+                        )
+                        if (pal != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF000000L or pal.accentHex))
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(slot.displayName, style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                            Text(
+                                text = pack?.let { "${it.name} · ${it.wallpaper.style.displayName}" } ?: "Tap to assign pack",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.inkSubtle,
+                                maxLines = 1,
+                            )
+                        }
+                        if (pack != null) {
+                            Text(
+                                text = "TEST",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.inkMuted,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                                    .clickable { onPreviewSlot(slot) }
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+
+                HairlineDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Also sync notification sound & haptic", style = MaterialTheme.typography.bodySmall, color = c.ink)
+                        Text("Requires Modify system settings", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                    }
+                    Switch(checked = config.syncAudioHaptics, onCheckedChange = onToggleAudioSync)
+                }
             }
-            Switch(checked = config.syncAudioHaptics, onCheckedChange = onToggleAudioSync)
         }
     }
 }

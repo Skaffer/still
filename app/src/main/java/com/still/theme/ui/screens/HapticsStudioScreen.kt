@@ -1,5 +1,6 @@
 package com.still.theme.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -27,6 +29,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -36,13 +40,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import com.still.theme.core.model.HapticEvent
 import com.still.theme.core.model.HapticSpec
 import com.still.theme.core.model.HapticStyle
 import com.still.theme.core.storage.AppHapticRuleEntity
 import com.still.theme.engine.haptics.HapticPatternSynthesizer
+import com.still.theme.launcher.InstalledAppsRepository
 import com.still.theme.ui.StillViewModel
 import com.still.theme.ui.components.HairlineDivider
 import com.still.theme.ui.components.HapticTimelineVisualizer
@@ -320,8 +330,30 @@ fun HapticsStudioScreen(
     }
 
     if (showRulesSheet) {
+        val context = LocalContext.current
+        val installedApps by InstalledAppsRepository.apps.collectAsState()
+        var searchQuery by remember { mutableStateOf("") }
+        var showManual by remember { mutableStateOf(false) }
         var pkgInput by remember { mutableStateOf("") }
         var labelInput by remember { mutableStateOf("") }
+
+        LaunchedEffect(showRulesSheet) {
+            if (installedApps.isEmpty()) {
+                InstalledAppsRepository.refresh(context)
+            }
+        }
+
+        val filteredApps = remember(installedApps, searchQuery) {
+            val q = searchQuery.trim().lowercase()
+            if (q.isEmpty()) installedApps.take(40)
+            else installedApps.filter {
+                it.sortKey.contains(q) || it.packageName.lowercase().contains(q)
+            }.take(40)
+        }
+        val grayscaleFilter = remember {
+            ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+        }
+
         ModalBottomSheet(
             onDismissRequest = { showRulesSheet = false },
             containerColor = c.surface,
@@ -332,55 +364,120 @@ fun HapticsStudioScreen(
                     .padding(horizontal = 24.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Per-App Vibration Rules", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Per-App Vibration Rules", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                    Text(
+                        text = if (showManual) "PICK APP" else "MANUAL",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.inkSubtle,
+                        modifier = Modifier
+                            .clickable { showManual = !showManual }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
                 Text(
-                    "Assign the current haptic pattern to a specific app package (e.g. com.google.android.apps.messaging).",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Tap any app below to assign the current haptic pattern (${spec.style.displayName}).",
+                    style = MaterialTheme.typography.bodySmall,
                     color = c.inkMuted,
                 )
-                OutlinedTextField(
-                    value = labelInput,
-                    onValueChange = { labelInput = it },
-                    label = { Text("Label (e.g. Messages)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = pkgInput,
-                    onValueChange = { pkgInput = it },
-                    label = { Text("Package Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                MonochromeButton(
-                    text = "Assign Current Pattern",
-                    onClick = {
-                        if (pkgInput.isNotBlank()) {
-                            viewModel.upsertAppHapticRule(
-                                pkgInput.trim(),
-                                labelInput.trim().ifBlank { pkgInput.trim() },
-                                spec,
-                            )
-                            pkgInput = ""
-                            labelInput = ""
-                        }
-                    },
-                    enabled = pkgInput.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                HairlineDivider()
-                appRules.forEach { rule ->
-                    Row(
+
+                if (!showManual) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = { Text("Search installed apps") },
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().height(210.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(rule.appLabel, style = MaterialTheme.typography.bodyMedium, color = c.ink)
-                            Text(rule.packageName, style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                        items(filteredApps, key = { "${it.packageName}/${it.activityName}" }) { app ->
+                            val bmp = remember(app.icon) {
+                                runCatching { app.icon?.toBitmap(64, 64)?.asImageBitmap() }.getOrNull()
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        viewModel.upsertAppHapticRule(app.packageName, app.label, spec)
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = null,
+                                        colorFilter = grayscaleFilter,
+                                        alpha = 0.85f,
+                                        modifier = Modifier.size(22.dp).clip(RoundedCornerShape(5.dp)),
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(app.label, style = MaterialTheme.typography.bodyMedium, color = c.ink, maxLines = 1)
+                                    Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = c.inkSubtle, maxLines = 1)
+                                }
+                                Text("ASSIGN", style = MaterialTheme.typography.labelSmall, color = c.inkMuted)
+                            }
                         }
-                        IconButton(onClick = { viewModel.deleteAppHapticRule(rule.packageName) }) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove", tint = c.inkSubtle)
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = labelInput,
+                        onValueChange = { labelInput = it },
+                        label = { Text("Label (e.g. Messages)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = pkgInput,
+                        onValueChange = { pkgInput = it },
+                        label = { Text("Package Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    MonochromeButton(
+                        text = "Assign Current Pattern",
+                        onClick = {
+                            if (pkgInput.isNotBlank()) {
+                                viewModel.upsertAppHapticRule(
+                                    pkgInput.trim(),
+                                    labelInput.trim().ifBlank { pkgInput.trim() },
+                                    spec,
+                                )
+                                pkgInput = ""
+                                labelInput = ""
+                            }
+                        },
+                        enabled = pkgInput.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (appRules.isNotEmpty()) {
+                    HairlineDivider()
+                    Text("SAVED RULES (${appRules.size})", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                    appRules.forEach { rule ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(rule.appLabel, style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                                Text(rule.packageName, style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                            }
+                            IconButton(onClick = { viewModel.deleteAppHapticRule(rule.packageName) }) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove", tint = c.inkSubtle)
+                            }
                         }
                     }
                 }

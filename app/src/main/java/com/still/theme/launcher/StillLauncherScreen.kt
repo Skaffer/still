@@ -1,11 +1,15 @@
 package com.still.theme.launcher
 
 import android.app.AlarmManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.drawable.Drawable
 import android.os.BatteryManager
 import android.text.format.DateFormat
 import android.view.HapticFeedbackConstants
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -80,6 +84,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -123,6 +128,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.still.theme.core.model.MinimalPalettes
 import com.still.theme.core.model.WallpaperStyle
 import com.still.theme.core.storage.StillSettingsSnapshot
+import com.still.theme.engine.haptics.StillNotificationListenerService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -143,9 +149,10 @@ fun StillLauncherScreen(
     isRefreshingBriefing: Boolean,
     briefingError: String?,
     weatherStatusMessage: String?,
-    tiltOffset: Pair<Float, Float>,
+    tiltProvider: () -> Pair<Float, Float>,
     hasLocationPermission: Boolean,
     hasCalendarPermission: Boolean,
+    onOpenNotificationListenerSettings: () -> Unit,
     returnHomeSignal: Int,
     onForwardWallpaperTap: (Float, Float) -> Unit,
     onOpenApp: (InstalledApp) -> Unit,
@@ -243,11 +250,12 @@ fun StillLauncherScreen(
     var batteryPct by remember { mutableIntStateOf(-1) }
     var nextAlarmText by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
+    DisposableEffect(context) {
         val dateFmt = SimpleDateFormat("EEE · MMM d", Locale.getDefault())
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        while (true) {
+
+        fun updateClockSnapshot() {
             val now = Date()
             val is24 = DateFormat.is24HourFormat(context)
             val timeFmt = SimpleDateFormat(if (is24) "HH:mm" else "h:mm", Locale.getDefault())
@@ -259,7 +267,24 @@ fun StillLauncherScreen(
                 val aFmt = SimpleDateFormat(if (is24) "HH:mm" else "h:mm a", Locale.getDefault())
                 aFmt.format(Date(info.triggerTime))
             }.getOrNull()
-            delay(5000L)
+        }
+
+        updateClockSnapshot()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_TICK)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                updateClockSnapshot()
+            }
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
         }
     }
 
@@ -320,7 +345,7 @@ fun StillLauncherScreen(
                 1 -> StillHomePage(
                     contentAlpha = homeContentAlpha,
                     wallpaperStyle = settings.activeLiveWallpaper.style,
-                    tiltOffset = tiltOffset,
+                    tiltProvider = tiltProvider,
                     timeText = timeText,
                     dateText = dateText,
                     batteryPct = batteryPct,
@@ -440,9 +465,12 @@ fun StillLauncherScreen(
         }
     }
 
-    // Long-press Home customization sheet (including At a Glance toggles!)
+    // Long-press Home customization sheet with clean 3-tab pill switcher (HOME · GLANCE · LAYOUT)
     if (showHomeMenu) {
         var cityInput by remember(settings.glanceManualCity) { mutableStateOf(settings.glanceManualCity) }
+        var menuTab by remember { mutableIntStateOf(0) } // 0=Home, 1=Glance, 2=Layout
+        val notifGranted = remember(showHomeMenu) { StillNotificationListenerService.isPermissionGranted(context) }
+
         ModalBottomSheet(
             onDismissRequest = { showHomeMenu = false },
             containerColor = cardBg,
@@ -451,123 +479,166 @@ fun StillLauncherScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("STILL HOME", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp), color = inkSubtle)
-                SheetActionRow("Open Still Studio", "Wallpapers, sounds, haptics & watch", ink, inkMuted) {
-                    showHomeMenu = false
-                    onOpenStudio()
-                }
-                SheetActionRow("Open Ambient / Focus", "Drifting OLED clock, timer & breathing", ink, inkMuted) {
-                    showHomeMenu = false
-                    onOpenAmbient()
-                }
-                SheetActionRow("Manage Briefing Feeds", "${settings.launcherRssFeeds.size} RSS source(s)", ink, inkMuted) {
-                    showHomeMenu = false
-                    showAddFeedDialog = true
-                }
-                SheetActionRow("Manage Inline Folders", "${settings.launcherFolders.size} folder(s) on Home", ink, inkMuted) {
-                    showHomeMenu = false
-                    showFoldersSheet = true
-                }
-                val activeCircadianSlot = remember(settings.circadianConfig) {
-                    CircadianManager.resolveActiveSlot(
-                        hourOfDay = CircadianManager.currentHourOfDay(),
-                        isDndActive = false,
-                        config = settings.circadianConfig,
-                    )
-                }
-                SheetActionRow(
-                    title = if (settings.circadianConfig.enabled) "Circadian Still · ${activeCircadianSlot.displayName}" else "Circadian Still · Off",
-                    subtitle = "Auto-switch wallpaper, tint & sound by time of day or DND",
-                    ink = ink,
-                    inkMuted = inkMuted,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    showHomeMenu = false
-                    onOpenCircadianSettings()
-                }
-                SheetActionRow("Switch Default Launcher", "Return to Pixel Launcher anytime", ink, inkMuted) {
-                    showHomeMenu = false
-                    onOpenDefaultHomeSettings()
-                }
-
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(hairline))
-                Text("AT A GLANCE", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp), color = inkSubtle)
-
-                SheetToggleRow("Weather (Open-Meteo)", "Zero API key · approximate or manual city", settings.glanceShowWeather, ink, inkMuted, onToggleGlanceWeather)
-                if (settings.glanceShowWeather) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OutlinedTextField(
-                            value = cityInput,
-                            onValueChange = { cityInput = it },
-                            label = { Text("City (fallback)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { onSetManualCity(cityInput) }) {
-                            Text("SET", color = accent)
+                    listOf("HOME", "GLANCE", "LAYOUT").forEachIndexed { idx, label ->
+                        val active = menuTab == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(if (active) accent.copy(alpha = 0.18f) else Color.Transparent)
+                                .border(1.dp, if (active) accent else hairline, RoundedCornerShape(100.dp))
+                                .clickable { menuTab = idx }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
+                                color = if (active) accent else inkMuted,
+                            )
                         }
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (hasLocationPermission) "Auto location enabled" else "Use approximate location",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (hasLocationPermission) accent else inkMuted,
-                            modifier = Modifier.clickable(enabled = !hasLocationPermission) { onRequestLocationPermission() },
-                        )
-                        Text(
-                            text = if (settings.glanceUseFahrenheit) "°F  (TAP FOR °C)" else "°C  (TAP FOR °F)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = inkMuted,
-                            modifier = Modifier.clickable { onToggleUseFahrenheit(!settings.glanceUseFahrenheit) },
-                        )
-                    }
-                    weatherStatusMessage?.let {
-                        Text(it, style = MaterialTheme.typography.labelSmall, color = accent)
-                    }
                 }
-
-                SheetToggleRow(
-                    "Next Calendar Event",
-                    if (hasCalendarPermission) "Shows upcoming events (next 18h)" else "Tap to grant Calendar permission",
-                    settings.glanceShowCalendar,
-                    ink,
-                    inkMuted,
-                    onToggleGlanceCalendar,
-                )
-                SheetToggleRow("Now Playing", "Active media line + breathing hairline pulse", settings.glanceShowMedia, ink, inkMuted, onToggleGlanceMedia)
-                SheetToggleRow("Battery & Next Alarm", "Subtle status line under clock", settings.glanceShowBatteryAlarm, ink, inkMuted, onToggleGlanceBatteryAlarm)
 
                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(hairline))
-                SheetToggleRow("Monochrome app icons", "Subtle tinted icons beside favorite names", settings.launcherShowMonochromeIcons, ink, inkMuted, onToggleMonochromeIcons)
-                val cornerSummary = when {
-                    settings.launcherCornerAction == "GEMINI" -> "Gemini"
-                    settings.launcherCornerAction == "VOICE" -> "Voice Assistant"
-                    settings.launcherCornerAction == "AMBIENT" -> "Ambient / Focus"
-                    settings.launcherCornerAction == "NONE" -> "Hidden"
-                    settings.launcherCornerAction.startsWith("APP:") -> {
-                        val pkg = settings.launcherCornerAction.removePrefix("APP:")
-                        installedApps.firstOrNull { it.packageName == pkg }?.label ?: pkg
+
+                when (menuTab) {
+                    0 -> {
+                        SheetActionRow("Open Still Studio", "Wallpapers, sounds, haptics & watch", ink, inkMuted) {
+                            showHomeMenu = false
+                            onOpenStudio()
+                        }
+                        SheetActionRow("Open Ambient / Focus", "Drifting OLED clock, timer & breathing", ink, inkMuted) {
+                            showHomeMenu = false
+                            onOpenAmbient()
+                        }
+                        SheetActionRow("Manage Briefing Feeds", "${settings.launcherRssFeeds.size} RSS source(s)", ink, inkMuted) {
+                            showHomeMenu = false
+                            showAddFeedDialog = true
+                        }
+                        SheetActionRow("Manage Inline Folders", "${settings.launcherFolders.size} folder(s) on Home", ink, inkMuted) {
+                            showHomeMenu = false
+                            showFoldersSheet = true
+                        }
+                        val activeCircadianSlot = remember(settings.circadianConfig) {
+                            CircadianManager.resolveActiveSlot(
+                                hourOfDay = CircadianManager.currentHourOfDay(),
+                                isDndActive = false,
+                                config = settings.circadianConfig,
+                            )
+                        }
+                        SheetActionRow(
+                            title = if (settings.circadianConfig.enabled) "Circadian Still · ${activeCircadianSlot.displayName}" else "Circadian Still · Off",
+                            subtitle = "Auto-switch wallpaper, tint & sound by time of day or DND",
+                            ink = ink,
+                            inkMuted = inkMuted,
+                        ) {
+                            showHomeMenu = false
+                            onOpenCircadianSettings()
+                        }
+                        SheetActionRow("Switch Default Launcher", "Return to Pixel Launcher anytime", ink, inkMuted) {
+                            showHomeMenu = false
+                            onOpenDefaultHomeSettings()
+                        }
                     }
-                    else -> "Gemini"
-                }
-                SheetActionRow("Bottom-right button", "Currently: $cornerSummary", ink, inkMuted) {
-                    showHomeMenu = false
-                    showCornerPicker = true
-                }
-                if (settings.launcherAppLaunchCounts.isNotEmpty()) {
-                    SheetActionRow("Clear frequent apps history", "Resets the local Frequent row in the App Drawer", ink, inkMuted) {
-                        onClearLaunchHistory()
-                        showHomeMenu = false
+
+                    1 -> {
+                        SheetToggleRow("Weather (Open-Meteo)", "Zero API key · approximate or manual city", settings.glanceShowWeather, ink, inkMuted, onToggleGlanceWeather)
+                        if (settings.glanceShowWeather) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedTextField(
+                                    value = cityInput,
+                                    onValueChange = { cityInput = it },
+                                    label = { Text("City (fallback)") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { onSetManualCity(cityInput) }) {
+                                    Text("SET", color = accent)
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (hasLocationPermission) "Auto location enabled" else "Use approximate location",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (hasLocationPermission) accent else inkMuted,
+                                    modifier = Modifier.clickable(enabled = !hasLocationPermission) { onRequestLocationPermission() },
+                                )
+                                Text(
+                                    text = if (settings.glanceUseFahrenheit) "°F  (TAP FOR °C)" else "°C  (TAP FOR °F)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = inkMuted,
+                                    modifier = Modifier.clickable { onToggleUseFahrenheit(!settings.glanceUseFahrenheit) },
+                                )
+                            }
+                            weatherStatusMessage?.let {
+                                Text(it, style = MaterialTheme.typography.labelSmall, color = accent)
+                            }
+                        }
+
+                        SheetToggleRow(
+                            "Next Calendar Event",
+                            if (hasCalendarPermission) "Shows upcoming events (next 18h)" else "Tap to grant Calendar permission",
+                            settings.glanceShowCalendar,
+                            ink,
+                            inkMuted,
+                            onToggleGlanceCalendar,
+                        )
+                        SheetToggleRow("Now Playing", "Active media line + breathing hairline pulse", settings.glanceShowMedia, ink, inkMuted, onToggleGlanceMedia)
+                        if (!notifGranted) {
+                            Text(
+                                text = "ENABLE NOTIFICATION ACCESS FOR DOTS & NOW PLAYING →",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.0.sp),
+                                color = accent,
+                                modifier = Modifier
+                                    .clickable {
+                                        showHomeMenu = false
+                                        onOpenNotificationListenerSettings()
+                                    }
+                                    .padding(vertical = 4.dp),
+                            )
+                        }
+                        SheetToggleRow("Battery & Next Alarm", "Subtle status line under clock", settings.glanceShowBatteryAlarm, ink, inkMuted, onToggleGlanceBatteryAlarm)
+                    }
+
+                    else -> {
+                        SheetToggleRow("Monochrome app icons", "Subtle tinted icons beside favorite names", settings.launcherShowMonochromeIcons, ink, inkMuted, onToggleMonochromeIcons)
+                        val cornerSummary = when {
+                            settings.launcherCornerAction == "GEMINI" -> "Gemini"
+                            settings.launcherCornerAction == "VOICE" -> "Voice Assistant"
+                            settings.launcherCornerAction == "AMBIENT" -> "Ambient / Focus"
+                            settings.launcherCornerAction == "NONE" -> "Hidden"
+                            settings.launcherCornerAction.startsWith("APP:") -> {
+                                val pkg = settings.launcherCornerAction.removePrefix("APP:")
+                                installedApps.firstOrNull { it.packageName == pkg }?.label ?: pkg
+                            }
+                            else -> "Gemini"
+                        }
+                        SheetActionRow("Bottom-right button", "Currently: $cornerSummary", ink, inkMuted) {
+                            showHomeMenu = false
+                            showCornerPicker = true
+                        }
+                        if (settings.launcherAppLaunchCounts.isNotEmpty()) {
+                            SheetActionRow("Clear frequent apps history", "Resets the local Frequent row in the App Drawer", ink, inkMuted) {
+                                onClearLaunchHistory()
+                                showHomeMenu = false
+                            }
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(22.dp))
@@ -859,7 +930,7 @@ fun StillLauncherScreen(
 private fun StillHomePage(
     contentAlpha: Float,
     wallpaperStyle: WallpaperStyle,
-    tiltOffset: Pair<Float, Float>,
+    tiltProvider: () -> Pair<Float, Float>,
     timeText: String,
     dateText: String,
     batteryPct: Int,
@@ -919,15 +990,6 @@ private fun StillHomePage(
     val hAlign = if (isCenteredStyle) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (isCenteredStyle) TextAlign.Center else TextAlign.Start
 
-    // Gentle floating breathing alpha for active Now Playing accent hairline
-    val pulseTransition = rememberInfiniteTransition(label = "media_pulse")
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.90f,
-        animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Reverse),
-        label = "pulse_alpha",
-    )
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -970,8 +1032,9 @@ private fun StillHomePage(
                 .align(if (isCenteredStyle) Alignment.TopCenter else Alignment.TopStart)
                 .padding(top = headerTopPad)
                 .graphicsLayer {
-                    translationX = tiltOffset.first * -12f
-                    translationY = tiltOffset.second * -8f
+                    val (tx, ty) = tiltProvider()
+                    translationX = tx * -12f
+                    translationY = ty * -8f
                 },
             horizontalAlignment = hAlign,
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1069,12 +1132,7 @@ private fun StillHomePage(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(3.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(68.dp)
-                            .height(1.dp)
-                            .background(accent.copy(alpha = pulseAlpha))
-                    )
+                    MediaPulseLine(accent = accent)
                 }
             }
         }
@@ -1085,8 +1143,9 @@ private fun StillHomePage(
                 .align(if (isCenteredStyle) Alignment.Center else Alignment.CenterStart)
                 .padding(top = favoritesTopPad, bottom = 74.dp)
                 .graphicsLayer {
-                    translationX = tiltOffset.first * -8f
-                    translationY = tiltOffset.second * -6f
+                    val (tx, ty) = tiltProvider()
+                    translationX = tx * -8f
+                    translationY = ty * -6f
                 },
             horizontalAlignment = hAlign,
             verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -2007,6 +2066,23 @@ private fun StillBriefingPage(
             }
         }
     }
+}
+
+@Composable
+private fun MediaPulseLine(accent: Color) {
+    val pulseTransition = rememberInfiniteTransition(label = "media_pulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.90f,
+        animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Reverse),
+        label = "pulse_alpha",
+    )
+    Box(
+        modifier = Modifier
+            .width(68.dp)
+            .height(1.dp)
+            .background(accent.copy(alpha = pulseAlpha))
+    )
 }
 
 @Composable

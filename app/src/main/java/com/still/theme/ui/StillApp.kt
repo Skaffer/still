@@ -63,7 +63,6 @@ fun StillApp(
     val c = StillThemeDefaults.colors
     val selectedTab by viewModel.selectedTab.collectAsState()
     val activePack by viewModel.activePack.collectAsState()
-    val watchSpec by viewModel.watchSpec.collectAsState()
     val savedPacks by viewModel.savedPacks.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val activeSoundMode by viewModel.activeSoundMode.collectAsState()
@@ -225,7 +224,6 @@ fun StillApp(
                 StudioTab.WATCH -> WatchStudioScreen(
                     viewModel = viewModel,
                     wallpaperSpec = activePack.wallpaper,
-                    watchSpec = watchSpec,
                     dayPhase = settings.dayPhase,
                     isBusy = isBusy,
                 )

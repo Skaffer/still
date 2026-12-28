@@ -226,6 +226,11 @@ fun SettingsSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
+            Text(
+                "Tip: On Pixel, turn off Screen saver → Low-light mode if dark rooms override Still with the basic dim clock.",
+                style = MaterialTheme.typography.labelSmall,
+                color = c.inkSubtle,
+            )
             MonochromeButton(
                 text = "Open Screen Saver Settings",
                 onClick = { viewModel.openDreamSettings() },

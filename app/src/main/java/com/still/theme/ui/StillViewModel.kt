@@ -23,7 +23,6 @@ import com.still.theme.core.model.SoundSpec
 import com.still.theme.core.model.ThemePack
 import com.still.theme.core.model.WallpaperSpec
 import com.still.theme.core.model.WallpaperTarget
-import com.still.theme.core.model.WatchFaceSpec
 import com.still.theme.core.storage.AppHapticRuleEntity
 import com.still.theme.core.storage.StillDatabase
 import com.still.theme.core.storage.StillPreferences
@@ -99,9 +98,6 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastSavedWallpaper: WallpaperSpec? = null
     private var persistPackJob: Job? = null
-
-    private val _watchSpec = MutableStateFlow(WatchFaceSpec())
-    val watchSpec: StateFlow<WatchFaceSpec> = _watchSpec.asStateFlow()
 
     private val _activeSoundMode = MutableStateFlow(SoundMode.NOTIFICATION)
     val activeSoundMode: StateFlow<SoundMode> = _activeSoundMode.asStateFlow()
@@ -555,7 +551,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val next = transform(settings.value.circadianConfig)
             prefs.setCircadianConfig(next)
-            com.still.theme.launcher.CircadianManager.syncSchedule(context, next.enabled)
+            com.still.theme.launcher.CircadianManager.syncSchedule(context, next.enabled, next)
             if (next.enabled) {
                 com.still.theme.launcher.CircadianManager.applyIfNeeded(context, force = false)
             }
@@ -653,22 +649,6 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         StillNotificationListenerService.isPermissionGranted(context)
 
     // --- Watch Studio (Pixel Watch 2) ---
-    fun updateWatchSpec(transform: (WatchFaceSpec) -> WatchFaceSpec) {
-        _watchSpec.update(transform)
-    }
-
-    fun syncWatchFace() {
-        viewModelScope.launch {
-            _isBusy.value = true
-            val snap = settings.value
-            val phase = StillLiveWallpaperService.computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
-            WatchSyncManager.syncToWatch(context, _activePack.value.wallpaper, _watchSpec.value, phase)
-                .onSuccess { msg -> _messages.tryEmit(msg) }
-                .onFailure { err -> _messages.tryEmit("Watch sync error: ${err.message}") }
-            _isBusy.value = false
-        }
-    }
-
     fun openDreamSettings() {
         runCatching {
             val intent = Intent(Settings.ACTION_DREAM_SETTINGS).apply {
@@ -700,7 +680,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             _isBusy.value = true
             val snap = settings.value
             val phase = StillLiveWallpaperService.computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
-            WatchSyncManager.exportWatchPng(context, _activePack.value.wallpaper, _watchSpec.value, phase)
+            WatchSyncManager.exportWatchPng(context, _activePack.value.wallpaper, phase)
                 .onSuccess { _messages.tryEmit("Saved to Pictures/Still Watch") }
                 .onFailure { err -> _messages.tryEmit("Export error: ${err.message}") }
             _isBusy.value = false
@@ -788,7 +768,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        soundPlayer.stop()
+        soundPlayer.release()
         hapticPlayer.cancel()
         super.onCleared()
     }
