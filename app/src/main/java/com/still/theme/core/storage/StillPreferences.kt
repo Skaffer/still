@@ -41,6 +41,7 @@ data class StillSettingsSnapshot(
     val launcherShowMonochromeIcons: Boolean = false,
     val launcherRssFeeds: List<RssFeedSource> = emptyList(),
     val launcherAppLaunchCounts: Map<String, Int> = emptyMap(),
+    val launcherCornerAction: String = "GEMINI",
     val launcherShowSecondsOrAlarm: Boolean = true,
     val glanceShowWeather: Boolean = true,
     val glanceShowCalendar: Boolean = true,
@@ -81,6 +82,7 @@ class StillPreferences(private val context: Context) {
         val LAUNCHER_MONO_ICONS = booleanPreferencesKey("launcher_mono_icons")
         val LAUNCHER_RSS_FEEDS = stringPreferencesKey("launcher_rss_feeds")
         val LAUNCHER_LAUNCH_COUNTS = stringPreferencesKey("launcher_launch_counts")
+        val LAUNCHER_CORNER_ACTION = stringPreferencesKey("launcher_corner_action")
         val GLANCE_SHOW_WEATHER = booleanPreferencesKey("glance_show_weather")
         val GLANCE_SHOW_CALENDAR = booleanPreferencesKey("glance_show_calendar")
         val GLANCE_SHOW_MEDIA = booleanPreferencesKey("glance_show_media")
@@ -151,6 +153,7 @@ class StillPreferences(private val context: Context) {
             launcherShowMonochromeIcons = prefs[Keys.LAUNCHER_MONO_ICONS] ?: false,
             launcherRssFeeds = rssFeeds,
             launcherAppLaunchCounts = launchCounts,
+            launcherCornerAction = prefs[Keys.LAUNCHER_CORNER_ACTION] ?: "GEMINI",
             glanceShowWeather = prefs[Keys.GLANCE_SHOW_WEATHER] ?: true,
             glanceShowCalendar = prefs[Keys.GLANCE_SHOW_CALENDAR] ?: true,
             glanceShowMedia = prefs[Keys.GLANCE_SHOW_MEDIA] ?: true,
@@ -283,6 +286,12 @@ class StillPreferences(private val context: Context) {
     suspend fun clearLauncherLaunchCounts() {
         context.stillDataStore.edit { prefs ->
             prefs.remove(Keys.LAUNCHER_LAUNCH_COUNTS)
+        }
+    }
+
+    suspend fun setLauncherCornerAction(action: String) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.LAUNCHER_CORNER_ACTION] = action.ifBlank { "GEMINI" }
         }
     }
 

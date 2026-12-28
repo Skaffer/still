@@ -167,6 +167,7 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
                     },
                     onOpenAppInfo = { pkg -> InstalledAppsRepository.openAppInfo(this@LauncherActivity, pkg) },
                     onOpenGemini = { InstalledAppsRepository.openGemini(this@LauncherActivity) },
+                    onOpenVoiceAssistant = { InstalledAppsRepository.openVoiceAssistant(this@LauncherActivity) },
                     onOpenCalendar = { eventId -> InstalledAppsRepository.openCalendar(this@LauncherActivity, eventId) },
                     onOpenWeather = { InstalledAppsRepository.openWeatherSearch(this@LauncherActivity, settings.value.glanceWeatherCityLabel) },
                     onOpenMediaApp = { pkg -> InstalledAppsRepository.openPackage(this@LauncherActivity, pkg) },
@@ -221,6 +222,9 @@ class LauncherActivity : ComponentActivity(), SensorEventListener {
                     },
                     onClearLaunchHistory = {
                         lifecycleScope.launch { prefs.clearLauncherLaunchCounts() }
+                    },
+                    onSetCornerAction = { action ->
+                        lifecycleScope.launch { prefs.setLauncherCornerAction(action) }
                     },
                     onToggleGlanceWeather = { enabled ->
                         lifecycleScope.launch {

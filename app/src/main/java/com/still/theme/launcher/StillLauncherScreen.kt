@@ -62,6 +62,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowOutward
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
@@ -104,6 +106,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.text.TextStyle
@@ -146,6 +149,7 @@ fun StillLauncherScreen(
     onOpenApp: (InstalledApp) -> Unit,
     onOpenAppInfo: (String) -> Unit,
     onOpenGemini: () -> Unit,
+    onOpenVoiceAssistant: () -> Unit,
     onOpenCalendar: (Long?) -> Unit,
     onOpenWeather: () -> Unit,
     onOpenMediaApp: (String) -> Unit,
@@ -161,6 +165,7 @@ fun StillLauncherScreen(
     onToggleHidden: (String) -> Unit,
     onToggleMonochromeIcons: (Boolean) -> Unit,
     onClearLaunchHistory: () -> Unit,
+    onSetCornerAction: (String) -> Unit,
     onToggleGlanceWeather: (Boolean) -> Unit,
     onToggleGlanceCalendar: (Boolean) -> Unit,
     onToggleGlanceMedia: (Boolean) -> Unit,
@@ -195,6 +200,7 @@ fun StillLauncherScreen(
     var focusSearchOnOpen by remember { mutableStateOf(false) }
     var showHomeMenu by remember { mutableStateOf(false) }
     var showAddFeedDialog by remember { mutableStateOf(false) }
+    var showCornerPicker by remember { mutableStateOf(false) }
     var actionMenuApp by remember { mutableStateOf<InstalledApp?>(null) }
 
     // Smoothly hide Home foreground text whenever the translucent Drawer or Briefing is open
@@ -348,9 +354,26 @@ fun StillLauncherScreen(
                         focusSearchOnOpen = true
                         showDrawer = true
                     },
-                    onGeminiClick = {
+                    cornerAction = settings.launcherCornerAction,
+                    installedApps = installedApps,
+                    onCornerClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onOpenGemini()
+                        val action = settings.launcherCornerAction
+                        when {
+                            action == "GEMINI" -> onOpenGemini()
+                            action == "VOICE" -> onOpenVoiceAssistant()
+                            action == "AMBIENT" -> onOpenAmbient()
+                            action.startsWith("APP:") -> {
+                                val pkg = action.removePrefix("APP:")
+                                val target = installedApps.firstOrNull { it.packageName == pkg }
+                                if (target != null) onOpenApp(target)
+                            }
+                            else -> Unit
+                        }
+                    },
+                    onCornerLongClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        showCornerPicker = true
                     },
                     onBriefingCueClick = {
                         scope.launch { pagerState.animateScrollToPage(0) }
@@ -486,6 +509,21 @@ fun StillLauncherScreen(
 
                 Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(hairline))
                 SheetToggleRow("Monochrome app icons", "Subtle tinted icons beside favorite names", settings.launcherShowMonochromeIcons, ink, inkMuted, onToggleMonochromeIcons)
+                val cornerSummary = when {
+                    settings.launcherCornerAction == "GEMINI" -> "Gemini"
+                    settings.launcherCornerAction == "VOICE" -> "Voice Assistant"
+                    settings.launcherCornerAction == "AMBIENT" -> "Ambient / Focus"
+                    settings.launcherCornerAction == "NONE" -> "Hidden"
+                    settings.launcherCornerAction.startsWith("APP:") -> {
+                        val pkg = settings.launcherCornerAction.removePrefix("APP:")
+                        installedApps.firstOrNull { it.packageName == pkg }?.label ?: pkg
+                    }
+                    else -> "Gemini"
+                }
+                SheetActionRow("Bottom-right button", "Currently: $cornerSummary", ink, inkMuted) {
+                    showHomeMenu = false
+                    showCornerPicker = true
+                }
                 if (settings.launcherAppLaunchCounts.isNotEmpty()) {
                     SheetActionRow("Clear frequent apps history", "Resets the local Frequent row in the App Drawer", ink, inkMuted) {
                         onClearLaunchHistory()
@@ -542,6 +580,76 @@ fun StillLauncherScreen(
                     actionMenuApp = null
                 }
                 Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+    }
+
+    if (showCornerPicker) {
+        ModalBottomSheet(
+            onDismissRequest = { showCornerPicker = false },
+            containerColor = cardBg,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("BOTTOM-RIGHT BUTTON", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 2.sp), color = inkSubtle)
+                SheetActionRow(
+                    title = if (settings.launcherCornerAction == "GEMINI") "Gemini  ✓" else "Gemini",
+                    subtitle = "Quick launch Google Gemini",
+                    ink = ink,
+                    inkMuted = inkMuted,
+                ) { onSetCornerAction("GEMINI"); showCornerPicker = false }
+                SheetActionRow(
+                    title = if (settings.launcherCornerAction == "VOICE") "Voice Assistant  ✓" else "Voice Assistant",
+                    subtitle = "Open voice command / assistant",
+                    ink = ink,
+                    inkMuted = inkMuted,
+                ) { onSetCornerAction("VOICE"); showCornerPicker = false }
+                SheetActionRow(
+                    title = if (settings.launcherCornerAction == "AMBIENT") "Ambient / Focus  ✓" else "Ambient / Focus",
+                    subtitle = "Open drifting OLED clock & focus timer",
+                    ink = ink,
+                    inkMuted = inkMuted,
+                ) { onSetCornerAction("AMBIENT"); showCornerPicker = false }
+                SheetActionRow(
+                    title = if (settings.launcherCornerAction == "NONE") "Hidden  ✓" else "Hidden",
+                    subtitle = "Keep bottom-right corner completely empty",
+                    ink = ink,
+                    inkMuted = inkMuted,
+                ) { onSetCornerAction("NONE"); showCornerPicker = false }
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(hairline))
+                Text("OR PICK ANY APP", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp), color = inkSubtle)
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(240.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(installedApps) { app ->
+                        val key = "APP:${app.packageName}"
+                        val selected = settings.launcherCornerAction == key
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSetCornerAction(key); showCornerPicker = false }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (app.icon != null) {
+                                MonochromeAppIcon(drawable = app.icon, tint = ink, sizeDp = 20)
+                            }
+                            Text(
+                                text = if (selected) "${app.label}  ✓" else app.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (selected) accent else ink,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
@@ -647,7 +755,10 @@ private fun StillHomePage(
     onOpenCalendar: (Long?) -> Unit,
     onOpenMediaApp: (String) -> Unit,
     onSearchClick: () -> Unit,
-    onGeminiClick: () -> Unit,
+    cornerAction: String,
+    installedApps: List<InstalledApp>,
+    onCornerClick: () -> Unit,
+    onCornerLongClick: () -> Unit,
     onBriefingCueClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -922,19 +1033,56 @@ private fun StillHomePage(
                 )
             }
 
-            IconButton(
-                onClick = onGeminiClick,
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .border(1.dp, accent.copy(alpha = 0.32f), CircleShape),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.AutoAwesome,
-                    contentDescription = "Open Gemini",
-                    tint = accent.copy(alpha = 0.90f),
-                    modifier = Modifier.size(18.dp),
-                )
+            if (cornerAction == "NONE") {
+                Spacer(modifier = Modifier.size(42.dp))
+            } else {
+                val cornerApp = remember(cornerAction, installedApps) {
+                    if (cornerAction.startsWith("APP:")) {
+                        val pkg = cornerAction.removePrefix("APP:")
+                        installedApps.firstOrNull { it.packageName == pkg }
+                    } else null
+                }
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, accent.copy(alpha = 0.32f), CircleShape)
+                        .combinedClickable(
+                            onClick = onCornerClick,
+                            onLongClick = onCornerLongClick,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        cornerApp?.icon != null -> {
+                            MonochromeAppIcon(drawable = cornerApp.icon, tint = accent, sizeDp = 19)
+                        }
+                        cornerAction == "VOICE" -> {
+                            Icon(
+                                imageVector = Icons.Outlined.Mic,
+                                contentDescription = "Voice Assistant",
+                                tint = accent.copy(alpha = 0.90f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        cornerAction == "AMBIENT" -> {
+                            Icon(
+                                imageVector = Icons.Outlined.NightsStay,
+                                contentDescription = "Ambient Mode",
+                                tint = accent.copy(alpha = 0.90f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        else -> {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = "Open Gemini",
+                                tint = accent.copy(alpha = 0.90f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -970,22 +1118,22 @@ private fun StillAppDrawerOverlay(
     var scrubberHeightPx by remember { mutableFloatStateOf(1f) }
     val view = LocalView.current
 
-    // Interactive elastic pull-down-to-close state when scrolled to top of app list
-    val dismissThresholdPx = 155f
+    // Weighted, density-aware elastic pull-down-to-close (1:1 finger tracking, deliberate threshold)
+    val density = LocalDensity.current
+    val dismissThresholdPx = remember(density) { with(density) { 125.dp.toPx() } }
+    val maxPullPx = dismissThresholdPx * 2.2f
     var pullDownRaw by remember { mutableFloatStateOf(0f) }
     var triggeredHaptic by remember { mutableStateOf(false) }
-    val pullVisualOffset by animateFloatAsState(
-        targetValue = pullDownRaw * 0.58f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "drawer_pull_offset",
-    )
-    val drawerAlpha = (1f - (pullDownRaw / (dismissThresholdPx * 1.65f))).coerceIn(0.18f, 1f)
+    val pullProgress = (pullDownRaw / dismissThresholdPx).coerceIn(0f, 1f)
+    // Direct 1:1 slightly damped tracking while finger moves (zero spring lag!)
+    val pullVisualOffset = pullDownRaw * 0.82f
+    val drawerAlpha = (1f - pullProgress * 0.44f).coerceIn(0.42f, 1f)
 
-    LaunchedEffect(pullDownRaw) {
-        onPullProgressChanged((pullDownRaw / (dismissThresholdPx * 1.35f)).coerceIn(0f, 1f))
+    LaunchedEffect(pullProgress) {
+        onPullProgressChanged(pullProgress)
     }
 
-    val nestedScrollConnection = remember(listState) {
+    val nestedScrollConnection = remember(listState, dismissThresholdPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (pullDownRaw > 0f && available.y < 0f) {
@@ -1004,7 +1152,7 @@ private fun StillAppDrawerOverlay(
             ): Offset {
                 val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
                 if (source == NestedScrollSource.UserInput && atTop && available.y > 0f) {
-                    pullDownRaw = (pullDownRaw + available.y).coerceAtMost(320f)
+                    pullDownRaw = (pullDownRaw + available.y).coerceAtMost(maxPullPx)
                     if (pullDownRaw >= dismissThresholdPx && !triggeredHaptic) {
                         triggeredHaptic = true
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -1015,7 +1163,7 @@ private fun StillAppDrawerOverlay(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (pullDownRaw >= dismissThresholdPx || (pullDownRaw > 45f && available.y > 900f)) {
+                if (pullDownRaw >= dismissThresholdPx || (pullDownRaw >= dismissThresholdPx * 0.48f && available.y > 1800f)) {
                     onDismiss()
                     return available
                 }
@@ -1112,7 +1260,7 @@ private fun StillAppDrawerOverlay(
                             onVerticalDrag = { change, dragAmount ->
                                 if (dragAmount > 0f || pullDownRaw > 0f) {
                                     change.consume()
-                                    pullDownRaw = (pullDownRaw + dragAmount).coerceIn(0f, 320f)
+                                    pullDownRaw = (pullDownRaw + dragAmount).coerceIn(0f, maxPullPx)
                                     if (pullDownRaw >= dismissThresholdPx && !triggeredHaptic) {
                                         triggeredHaptic = true
                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)

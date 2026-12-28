@@ -209,13 +209,13 @@ object InstalledAppsRepository {
     }
 
     /**
-     * Jumps cleanly into Google Discover / Google app (the Play-Store-compliant alternative
-     * to Google's private embedded Discover overlay).
+     * Opens Google Voice Search / Assistant directly.
      */
-    fun openGoogleDiscover(context: Context): Boolean {
+    fun openVoiceAssistant(context: Context): Boolean {
         val candidates = listOf(
-            Intent("com.google.android.googlequicksearchbox.action.DISCOVER").setPackage("com.google.android.googlequicksearchbox"),
-            Intent(Intent.ACTION_MAIN).setPackage("com.google.android.googlequicksearchbox"),
+            Intent(Intent.ACTION_VOICE_COMMAND),
+            Intent("android.intent.action.VOICE_ASSIST"),
+            Intent("android.intent.action.ASSIST"),
         )
         for (intent in candidates) {
             val ok = runCatching {
@@ -225,21 +225,34 @@ object InstalledAppsRepository {
             }.getOrDefault(false)
             if (ok) return true
         }
-        val launch = context.packageManager.getLaunchIntentForPackage("com.google.android.googlequicksearchbox")
-        return if (launch != null) {
-            runCatching {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launch)
-                true
-            }.getOrDefault(false)
-        } else {
-            runCatching {
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse("https://news.google.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-                true
-            }.getOrDefault(false)
+        return openGemini(context)
+    }
+
+    /**
+     * Jumps cleanly into the real Google App Discover feed.
+     * NOTE: Uses explicit CATEGORY_LAUNCHER launch intent instead of bare ACTION_MAIN
+     * (which on newer Pixels resolves to Gemini settings!).
+     */
+    fun openGoogleDiscover(context: Context): Boolean {
+        val pkg = "com.google.android.googlequicksearchbox"
+        val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+        val candidates = buildList {
+            // 1. Standard Google app launcher activity (opens Home / Discover tab directly)
+            if (launch != null) add(launch)
+            // 2. Explicit googleapp://discover deep link fallback
+            add(Intent(Intent.ACTION_VIEW, Uri.parse("googleapp://discover")).setPackage(pkg))
+            // 3. Google News in browser fallback
+            add(Intent(Intent.ACTION_VIEW, Uri.parse("https://news.google.com")))
         }
+        for (intent in candidates) {
+            val ok = runCatching {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        return false
     }
 
     @SuppressLint("WrongConstant", "PrivateApi")
