@@ -178,11 +178,13 @@ object MinimalPalettes {
 data class WallpaperSpec(
     val style: WallpaperStyle = WallpaperStyle.PHOENIX_PLUME,
     val paletteId: Int = 0,
-    val accentShift: Float = 0f,       // -1f..1f
+    val accentShift: Float = 0f,       // -1f..1f (kept for backward compatibility with saved packs/seeds)
     val scale: Float = 0.52f,          // 0f..1f
     val complexity: Float = 0.56f,     // 0f..1f
     val softness: Float = 0.50f,       // 0f..1f
     val motionSpeed: Float = 0.42f,    // 0f..1f
+    val offsetX: Float = 0f,           // -1f..1f horizontal anchor offset
+    val offsetY: Float = 0f,           // -1f..1f vertical anchor offset
     val seed: Int = 1042,
     val tiltParallax: Boolean = true,
     val touchRipples: Boolean = true,

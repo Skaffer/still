@@ -197,7 +197,7 @@ class StillLiveWallpaperService : WallpaperService() {
             val v = (1f - y / surfaceHeight.coerceAtLeast(1)).coerceIn(0f, 1f)
             renderer?.triggerTouch(u, v)
             wakeRenderLoop()
-            hapticFeedback.playTapFeedback(intensity = 0.26f, crispness = 0.45f)
+            hapticFeedback.playTapFeedback(intensity = 0.14f, crispness = 0.32f)
         }
 
         private fun wakeRenderLoop() {

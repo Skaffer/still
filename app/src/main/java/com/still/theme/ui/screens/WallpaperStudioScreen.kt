@@ -292,12 +292,48 @@ fun WallpaperStudioScreen(
                         value = spec.motionSpeed,
                         onValueChange = { v -> viewModel.updateWallpaper { it.copy(motionSpeed = v) } },
                     )
+                }
+            }
+
+            item {
+                HairlineDivider()
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("POSITION", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                    if (spec.offsetX != 0f || spec.offsetY != 0f) {
+                        Text(
+                            text = "CENTER",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.inkMuted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                                .clickable {
+                                    viewModel.updateWallpaper { it.copy(offsetX = 0f, offsetY = 0f) }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     TactileSlider(
-                        label = "Accent Tweak",
-                        value = spec.accentShift,
+                        label = "Horizontal",
+                        value = spec.offsetX,
                         valueRange = -1f..1f,
-                        readoutText = "${(spec.accentShift * 100).toInt()}",
-                        onValueChange = { v -> viewModel.updateWallpaper { it.copy(accentShift = v) } },
+                        readoutText = "${(spec.offsetX * 100).toInt()}",
+                        onValueChange = { v -> viewModel.updateWallpaper { it.copy(offsetX = v) } },
+                    )
+                    TactileSlider(
+                        label = "Vertical",
+                        value = spec.offsetY,
+                        valueRange = -1f..1f,
+                        readoutText = "${(spec.offsetY * 100).toInt()}",
+                        onValueChange = { v -> viewModel.updateWallpaper { it.copy(offsetY = v) } },
                     )
                 }
             }
@@ -330,9 +366,9 @@ fun WallpaperStudioScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Touch Ripples", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                        Text("Touch Reaction", style = MaterialTheme.typography.titleMedium, color = c.ink)
                         Text(
-                            "Tap home screen or preview for a subtle style-matched pulse.",
+                            "Subtle style-specific pulse when tapping empty space or preview.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = c.inkMuted,
                         )

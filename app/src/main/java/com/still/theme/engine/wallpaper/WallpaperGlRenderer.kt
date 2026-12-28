@@ -58,6 +58,7 @@ class WallpaperGlRenderer(
     private var uComplexityLoc = -1
     private var uSoftnessLoc = -1
     private var uMotionLoc = -1
+    private var uOffsetLoc = -1
     private var uSeedLoc = -1
     private var uTiltLoc = -1
     private var uTouchPosLoc = -1
@@ -88,7 +89,7 @@ class WallpaperGlRenderer(
 
     fun isTouchAnimating(): Boolean {
         val ts = touchStartNs
-        return ts != 0L && (System.nanoTime() - ts) < 1_900_000_000L
+        return ts != 0L && (System.nanoTime() - ts) < 1_550_000_000L
     }
 
     fun resetClock() {
@@ -159,6 +160,7 @@ class WallpaperGlRenderer(
         GLES30.glUniform1f(uComplexityLoc, spec.complexity)
         GLES30.glUniform1f(uSoftnessLoc, spec.softness)
         GLES30.glUniform1f(uMotionLoc, spec.motionSpeed)
+        GLES30.glUniform2f(uOffsetLoc, spec.offsetX.coerceIn(-1f, 1f), spec.offsetY.coerceIn(-1f, 1f))
         GLES30.glUniform1f(uSeedLoc, spec.seed.toFloat())
         GLES30.glUniform2f(
             uTiltLoc,
@@ -229,6 +231,7 @@ class WallpaperGlRenderer(
         uComplexityLoc = GLES30.glGetUniformLocation(program, "uComplexity")
         uSoftnessLoc = GLES30.glGetUniformLocation(program, "uSoftness")
         uMotionLoc = GLES30.glGetUniformLocation(program, "uMotion")
+        uOffsetLoc = GLES30.glGetUniformLocation(program, "uOffset")
         uSeedLoc = GLES30.glGetUniformLocation(program, "uSeed")
         uTiltLoc = GLES30.glGetUniformLocation(program, "uTilt")
         uTouchPosLoc = GLES30.glGetUniformLocation(program, "uTouchPos")
