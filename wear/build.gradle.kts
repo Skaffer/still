@@ -21,10 +21,10 @@ android {
 
     defaultConfig {
         applicationId = "ca.sonnenwind.dawnward.watchface"
-        minSdk = 33
+        minSdk = 34
         targetSdk = 36
-        versionCode = 24
-        versionName = "1.1.4"
+        versionCode = 25
+        versionName = "1.1.5"
     }
 
     buildFeatures {
