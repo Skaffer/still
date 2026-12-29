@@ -40,11 +40,11 @@ data class HomeFolder(
 )
 
 @Serializable
-enum class CircadianSlot(val displayName: String) {
-    MORNING("Morning"),
-    DAY("Day"),
-    NIGHT("Night"),
-    FOCUS("Focus / DND"),
+enum class CircadianSlot(val displayName: String, val previewDayPhase: Float) {
+    MORNING("Morning", 0.26f),
+    DAY("Day", 0.56f),
+    NIGHT("Night", 0.06f),
+    FOCUS("Focus / DND", 0.18f),
 }
 
 @Serializable
@@ -66,6 +66,26 @@ data class CircadianConfig(
         CircadianSlot.DAY -> dayPackId
         CircadianSlot.NIGHT -> nightPackId
         CircadianSlot.FOCUS -> focusPackId
+    }
+
+    fun startHourFor(slot: CircadianSlot): Int? = when (slot) {
+        CircadianSlot.MORNING -> morningHour.coerceIn(0, 23)
+        CircadianSlot.DAY -> dayHour.coerceIn(0, 23)
+        CircadianSlot.NIGHT -> nightHour.coerceIn(0, 23)
+        CircadianSlot.FOCUS -> null
+    }
+
+    fun endHourFor(slot: CircadianSlot): Int? = when (slot) {
+        CircadianSlot.MORNING -> dayHour.coerceIn(0, 23)
+        CircadianSlot.DAY -> nightHour.coerceIn(0, 23)
+        CircadianSlot.NIGHT -> morningHour.coerceIn(0, 23)
+        CircadianSlot.FOCUS -> null
+    }
+
+    fun timeRangeLabel(slot: CircadianSlot): String {
+        val start = startHourFor(slot) ?: return "DND"
+        val end = endHourFor(slot) ?: return "%02d:00".format(start)
+        return "%02d:00 – %02d:00".format(start, end)
     }
 
     fun withPack(slot: CircadianSlot, packId: String?): CircadianConfig = when (slot) {

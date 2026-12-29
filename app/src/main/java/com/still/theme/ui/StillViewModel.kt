@@ -70,7 +70,7 @@ import java.io.File
 import kotlin.random.Random
 
 enum class StudioTab(val label: String) {
-    PACKS("Packs"),
+    TODAY("Today"),
     WALLPAPER("Wallpaper"),
     SOUND("Sound"),
     HAPTICS("Haptics"),
@@ -90,7 +90,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     val soundPlayer = SoundPreviewPlayer()
     val hapticPlayer = HapticPreviewPlayer(context)
 
-    private val _selectedTab = MutableStateFlow(StudioTab.WALLPAPER)
+    private val _selectedTab = MutableStateFlow(StudioTab.TODAY)
     val selectedTab: StateFlow<StudioTab> = _selectedTab.asStateFlow()
 
     private val _activePack = MutableStateFlow(CohesiveThemeGenerator.generatePack(seed = 1042, moodIndex = 0))
@@ -186,7 +186,8 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             lastSavedWallpaper = snap.lastSavedWallpaper ?: restoredPack.wallpaper
             _canRevertWallpaper.value = false
 
-            StudioTab.entries.firstOrNull { it.name == snap.lastTabName }?.let { tab ->
+            val mappedTabName = if (snap.lastTabName == "PACKS") "TODAY" else snap.lastTabName
+            StudioTab.entries.firstOrNull { it.name == mappedTabName }?.let { tab ->
                 _selectedTab.value = tab
             }
             resynthesizeActiveSound()
@@ -587,6 +588,25 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
                 com.still.theme.launcher.CircadianManager.applyIfNeeded(context, force = false)
             }
         }
+    }
+
+    fun assignActivePackToCircadianSlot(slot: com.still.theme.launcher.CircadianSlot) {
+        viewModelScope.launch {
+            val pack = _activePack.value
+            val alreadySaved = savedPacks.value.any { it.id == pack.id }
+            if (!alreadySaved) {
+                db.themePackDao().upsert(ThemePackEntity.fromModel(pack))
+            }
+            val next = settings.value.circadianConfig.withPack(slot, pack.id)
+            prefs.setCircadianConfig(next)
+            com.still.theme.launcher.CircadianManager.syncSchedule(context, next.enabled, next)
+            _messages.tryEmit("Assigned \"${pack.name}\" to ${slot.displayName}")
+        }
+    }
+
+    fun editCircadianSlotPackInTab(pack: ThemePack, targetTab: StudioTab) {
+        loadPack(pack)
+        selectTab(targetTab)
     }
 
     fun previewCircadianSlot(slot: com.still.theme.launcher.CircadianSlot) {

@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
             ambientSignal.intValue += 1
         }
         if (intent?.getBooleanExtra(EXTRA_OPEN_PACKS, false) == true) {
-            viewModel.selectTab(com.still.theme.ui.StudioTab.PACKS)
+            viewModel.selectTab(com.still.theme.ui.StudioTab.TODAY)
         }
     }
 

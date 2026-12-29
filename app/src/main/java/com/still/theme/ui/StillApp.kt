@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.NightsStay
 import androidx.compose.material.icons.outlined.Settings
@@ -167,6 +167,9 @@ fun StillApp(
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
+                    BottomTabItem(StudioTab.TODAY, Icons.Outlined.Schedule, selectedTab == StudioTab.TODAY) {
+                        viewModel.selectTab(StudioTab.TODAY)
+                    }
                     BottomTabItem(StudioTab.WALLPAPER, Icons.Outlined.Wallpaper, selectedTab == StudioTab.WALLPAPER) {
                         viewModel.selectTab(StudioTab.WALLPAPER)
                     }
@@ -179,9 +182,6 @@ fun StillApp(
                     BottomTabItem(StudioTab.WATCH, Icons.Outlined.Watch, selectedTab == StudioTab.WATCH) {
                         viewModel.selectTab(StudioTab.WATCH)
                     }
-                    BottomTabItem(StudioTab.PACKS, Icons.Outlined.AutoAwesome, selectedTab == StudioTab.PACKS) {
-                        viewModel.selectTab(StudioTab.PACKS)
-                    }
                 }
             }
         },
@@ -192,11 +192,12 @@ fun StillApp(
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                StudioTab.PACKS -> PacksScreen(
+                StudioTab.TODAY -> PacksScreen(
                     viewModel = viewModel,
                     activePack = activePack,
                     savedPacks = savedPacks,
                     circadianConfig = settings.circadianConfig,
+                    watchAutoSync = settings.watchAutoSync,
                     isBusy = isBusy,
                 )
                 StudioTab.WALLPAPER -> WallpaperStudioScreen(
