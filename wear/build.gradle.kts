@@ -23,8 +23,12 @@ android {
         applicationId = "ca.sonnenwind.dawnward.watchface"
         minSdk = 33
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.1.3"
+        versionCode = 24
+        versionName = "1.1.4"
+    }
+
+    buildFeatures {
+        buildConfig = false
     }
 
     val releaseKeystorePath = resolveSecret("STILL_KEYSTORE_PATH")
@@ -51,7 +55,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Pure XML Watch Face Format (WFF v2) — R8 strips generated stub R.class so zero .dex files remain
+            isMinifyEnabled = true
+            isShrinkResources = false
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
         debug {
