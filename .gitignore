@@ -6,6 +6,9 @@
 /build
 /app/build
 /wear/build
+/wear-template/build
+/wear-companion/build
+app/src/main/assets/dawnward_watch_template.apk
 captures/
 .externalNativeBuild/
 .cxx/

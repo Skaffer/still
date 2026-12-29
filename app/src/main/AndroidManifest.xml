@@ -135,6 +135,18 @@
                 android:resource="@xml/widget_still_shuffle_info" />
         </receiver>
 
+        <service
+            android:name=".platform.PhoneWearSyncService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/dawnward/watchface"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

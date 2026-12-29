@@ -17,8 +17,14 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven {
+            url = uri("https://jitpack.io")
+            content {
+                includeGroup("com.github.xgouchet")
+            }
+        }
     }
 }
 
 rootProject.name = "Still"
-include(":app", ":wear")
+include(":app", ":wear", ":wear-template", ":wear-companion")

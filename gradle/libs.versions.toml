@@ -1,5 +1,5 @@
 [versions]
-agp = "8.7.3"
+agp = "8.9.1"
 kotlin = "2.0.21"
 ksp = "2.0.21-1.0.28"
 composeBom = "2024.12.01"
@@ -16,6 +16,10 @@ serialization = "1.7.3"
 zxingCore = "3.5.3"
 junit = "4.13.2"
 wearWatchface = "1.2.1"
+wearWatchfacePush = "1.0.0"
+watchfaceValidator = "1.1.0-alpha01"
+apksig = "8.9.1"
+wearCompose = "1.4.0"
 playServicesWearable = "18.2.0"
 
 [libraries]
@@ -50,6 +54,12 @@ zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCo
 play-services-wearable = { group = "com.google.android.gms", name = "play-services-wearable", version.ref = "playServicesWearable" }
 androidx-wear-watchface = { group = "androidx.wear.watchface", name = "watchface", version.ref = "wearWatchface" }
 androidx-wear-watchface-complications-rendering = { group = "androidx.wear.watchface", name = "watchface-complications-rendering", version.ref = "wearWatchface" }
+androidx-wear-watchface-push = { group = "androidx.wear.watchfacepush", name = "watchfacepush", version.ref = "wearWatchfacePush" }
+google-watchface-validator-android = { group = "com.google.android.wearable.watchface.validator", name = "validator-push-android", version.ref = "watchfaceValidator" }
+google-watchface-validator-cli = { group = "com.google.android.wearable.watchface.validator", name = "validator-push-cli", version.ref = "watchfaceValidator" }
+android-apksig = { group = "com.android.tools.build", name = "apksig", version.ref = "apksig" }
+androidx-wear-compose-material = { group = "androidx.wear.compose", name = "compose-material", version.ref = "wearCompose" }
+androidx-wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wearCompose" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 

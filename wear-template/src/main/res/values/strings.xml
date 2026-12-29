@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dawnward</string>
+    <string name="watch_face_name">Dawnward Sync</string>
+    <string name="cfg_clock_style">Clock Style</string>
+    <string name="clock_analog">Analog</string>
+    <string name="clock_digital">Digital</string>
+    <string name="cfg_show_seconds">Seconds</string>
+</resources>

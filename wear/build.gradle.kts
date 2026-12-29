@@ -23,8 +23,8 @@ android {
         applicationId = "ca.sonnenwind.dawnward.watchface"
         minSdk = 34
         targetSdk = 36
-        versionCode = 29
-        versionName = "1.1.9"
+        versionCode = 30
+        versionName = "2.0.0"
     }
 
     buildFeatures {

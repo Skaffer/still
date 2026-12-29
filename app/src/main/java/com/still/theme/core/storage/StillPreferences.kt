@@ -14,6 +14,7 @@ import com.still.theme.core.model.HapticSpec
 import com.still.theme.core.model.RefreshSchedule
 import com.still.theme.core.model.ThemePack
 import com.still.theme.core.model.WallpaperSpec
+import com.still.theme.core.model.WatchClockStyle
 import com.still.theme.launcher.CircadianConfig
 import com.still.theme.launcher.HomeFolder
 import com.still.theme.launcher.RssFeedSource
@@ -60,6 +61,12 @@ data class StillSettingsSnapshot(
     val glanceCachedTempText: String = "",
     val glanceCachedCondition: String = "",
     val glanceCachedWeatherMs: Long = 0L,
+    val watchClockStyle: WatchClockStyle = WatchClockStyle.ANALOG,
+    val watchShowSeconds: Boolean = true,
+    val watchBgDim: Float = 0.24f,
+    val watchAutoSync: Boolean = false,
+    val watchLastSyncedSummary: String = "",
+    val watchLastSyncedAtMs: Long = 0L,
 )
 
 class StillPreferences(private val context: Context) {
@@ -103,6 +110,12 @@ class StillPreferences(private val context: Context) {
         val GLANCE_TEMP_TEXT = stringPreferencesKey("glance_temp_text")
         val GLANCE_CONDITION = stringPreferencesKey("glance_condition")
         val GLANCE_WEATHER_MS = longPreferencesKey("glance_weather_ms")
+        val WATCH_CLOCK_STYLE = stringPreferencesKey("watch_clock_style")
+        val WATCH_SHOW_SECONDS = booleanPreferencesKey("watch_show_seconds")
+        val WATCH_BG_DIM = floatPreferencesKey("watch_bg_dim")
+        val WATCH_AUTO_SYNC = booleanPreferencesKey("watch_auto_sync")
+        val WATCH_LAST_SYNCED_SUMMARY = stringPreferencesKey("watch_last_synced_summary")
+        val WATCH_LAST_SYNCED_AT_MS = longPreferencesKey("watch_last_synced_at_ms")
     }
 
     val snapshot: Flow<StillSettingsSnapshot> = context.stillDataStore.data.map { prefs ->
@@ -150,6 +163,10 @@ class StillPreferences(private val context: Context) {
             runCatching { json.decodeFromString<CircadianConfig>(it) }.getOrNull()
         } ?: CircadianConfig()
 
+        val watchClock = prefs[Keys.WATCH_CLOCK_STYLE]?.let { name ->
+            WatchClockStyle.entries.firstOrNull { it.name == name }
+        } ?: WatchClockStyle.ANALOG
+
         StillSettingsSnapshot(
             activeLiveWallpaper = wp,
             lastSavedWallpaper = savedWp,
@@ -185,6 +202,12 @@ class StillPreferences(private val context: Context) {
             glanceCachedTempText = prefs[Keys.GLANCE_TEMP_TEXT] ?: "",
             glanceCachedCondition = prefs[Keys.GLANCE_CONDITION] ?: "",
             glanceCachedWeatherMs = prefs[Keys.GLANCE_WEATHER_MS] ?: 0L,
+            watchClockStyle = watchClock,
+            watchShowSeconds = prefs[Keys.WATCH_SHOW_SECONDS] ?: true,
+            watchBgDim = (prefs[Keys.WATCH_BG_DIM] ?: 0.24f).coerceIn(0f, 0.45f),
+            watchAutoSync = prefs[Keys.WATCH_AUTO_SYNC] ?: false,
+            watchLastSyncedSummary = prefs[Keys.WATCH_LAST_SYNCED_SUMMARY] ?: "",
+            watchLastSyncedAtMs = prefs[Keys.WATCH_LAST_SYNCED_AT_MS] ?: 0L,
         )
     }
 
@@ -369,6 +392,29 @@ class StillPreferences(private val context: Context) {
             prefs[Keys.GLANCE_CONDITION] = condition
             prefs[Keys.GLANCE_WEATHER_MS] = updatedMs
             if (!label.isNullOrBlank()) prefs[Keys.GLANCE_CITY_LABEL] = label.trim()
+        }
+    }
+
+    suspend fun setWatchClockStyle(style: WatchClockStyle) {
+        context.stillDataStore.edit { it[Keys.WATCH_CLOCK_STYLE] = style.name }
+    }
+
+    suspend fun setWatchShowSeconds(show: Boolean) {
+        context.stillDataStore.edit { it[Keys.WATCH_SHOW_SECONDS] = show }
+    }
+
+    suspend fun setWatchBgDim(dim: Float) {
+        context.stillDataStore.edit { it[Keys.WATCH_BG_DIM] = dim.coerceIn(0f, 0.45f) }
+    }
+
+    suspend fun setWatchAutoSync(enabled: Boolean) {
+        context.stillDataStore.edit { it[Keys.WATCH_AUTO_SYNC] = enabled }
+    }
+
+    suspend fun setWatchLastSynced(summary: String, timestampMs: Long) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.WATCH_LAST_SYNCED_SUMMARY] = summary
+            prefs[Keys.WATCH_LAST_SYNCED_AT_MS] = timestampMs
         }
     }
 }

@@ -23,6 +23,7 @@ import com.still.theme.core.model.SoundSpec
 import com.still.theme.core.model.ThemePack
 import com.still.theme.core.model.WallpaperSpec
 import com.still.theme.core.model.WallpaperTarget
+import com.still.theme.core.model.WatchClockStyle
 import com.still.theme.core.storage.AppHapticRuleEntity
 import com.still.theme.core.storage.StillDatabase
 import com.still.theme.core.storage.StillPreferences
@@ -43,7 +44,12 @@ import com.still.theme.platform.UpdateCheckResult
 import com.still.theme.platform.UpdateInfo
 import com.still.theme.platform.UpdateManager
 import com.still.theme.platform.WallpaperApplier
+import com.still.theme.platform.WatchConnectionState
+import com.still.theme.platform.WatchPushClient
+import com.still.theme.platform.WatchPushState
+import com.still.theme.platform.WatchPushStatusBus
 import com.still.theme.platform.WatchSyncManager
+import com.still.theme.platform.WatchSyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -126,6 +132,12 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     private val _watchDownloadState = MutableStateFlow<DownloadState?>(null)
     val watchDownloadState: StateFlow<DownloadState?> = _watchDownloadState.asStateFlow()
 
+    private val _watchConnectionState = MutableStateFlow<WatchConnectionState>(WatchConnectionState.Checking)
+    val watchConnectionState: StateFlow<WatchConnectionState> = _watchConnectionState.asStateFlow()
+
+    private val _watchPushState = MutableStateFlow<WatchPushState>(WatchPushState.Idle)
+    val watchPushState: StateFlow<WatchPushState> = _watchPushState.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -149,6 +161,22 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshLiveWallpaperActiveStatus()
+        viewModelScope.launch {
+            WatchPushStatusBus.acks.collect { ack ->
+                if (ack.ok) {
+                    val label = ack.summary.ifBlank { "Watch updated" }
+                    _watchPushState.value = WatchPushState.Synced(label)
+                    _messages.tryEmit(
+                        if (ack.needsPermission) "Synced! Open Dawnward on watch to set active."
+                        else "Watch updated: $label"
+                    )
+                } else {
+                    val msg = ack.message.ifBlank { "Watch rejected update" }
+                    _watchPushState.value = WatchPushState.Error(msg)
+                    _messages.tryEmit(msg)
+                }
+            }
+        }
         viewModelScope.launch {
             val snap = prefs.snapshot.first()
             // Restore persisted active setup so Still always opens right where you left off
@@ -197,6 +225,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         if (tab != StudioTab.SOUND) soundPlayer.stop()
         _selectedTab.value = tab
         if (tab == StudioTab.WALLPAPER) refreshLiveWallpaperActiveStatus()
+        if (tab == StudioTab.WATCH) refreshWatchConnection()
         viewModelScope.launch { prefs.setLastTab(tab.name) }
     }
 
@@ -407,6 +436,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             lastSavedWallpaper = wp
             _canRevertWallpaper.value = false
             StillWidgetUpdater.refreshAll(context, wp)
+            if (snap.watchAutoSync) WatchSyncWorker.enqueueNow(context)
             WallpaperApplier.applyStatic(context, wp, target, phase)
                 .onSuccess {
                     refreshLiveWallpaperActiveStatus()
@@ -426,6 +456,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             lastSavedWallpaper = wp
             _canRevertWallpaper.value = false
             StillWidgetUpdater.refreshAll(context, wp)
+            if (settings.value.watchAutoSync) WatchSyncWorker.enqueueNow(context)
             if (_isLiveWallpaperActive.value) {
                 _messages.tryEmit("Live wallpaper saved & updated")
             } else {
@@ -657,6 +688,49 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             context.startActivity(intent)
         }.onFailure {
             _messages.tryEmit("Open Settings → Display → Screen saver → Dawnward Ambient")
+        }
+    }
+
+    fun refreshWatchConnection() {
+        viewModelScope.launch {
+            _watchConnectionState.value = WatchConnectionState.Checking
+            _watchConnectionState.value = WatchPushClient.checkConnection(context)
+        }
+    }
+
+    fun setWatchClockStyle(style: WatchClockStyle) {
+        viewModelScope.launch { prefs.setWatchClockStyle(style) }
+    }
+
+    fun setWatchShowSeconds(show: Boolean) {
+        viewModelScope.launch { prefs.setWatchShowSeconds(show) }
+    }
+
+    fun setWatchBgDim(dim: Float) {
+        viewModelScope.launch { prefs.setWatchBgDim(dim) }
+    }
+
+    fun setWatchAutoSync(enabled: Boolean) {
+        viewModelScope.launch { prefs.setWatchAutoSync(enabled) }
+    }
+
+    fun syncWatchFaceNow() {
+        viewModelScope.launch {
+            val snap = settings.value
+            val phase = StillLiveWallpaperService.computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
+            WatchPushClient.pushActiveWatchFace(
+                context = context,
+                spec = _activePack.value.wallpaper,
+                dayPhase = phase,
+                clockStyle = snap.watchClockStyle,
+                showSeconds = snap.watchShowSeconds,
+                bgDim = snap.watchBgDim,
+                onProgress = { st -> _watchPushState.value = st },
+            ).onSuccess { summary ->
+                _messages.tryEmit("Sent $summary to watch")
+            }.onFailure { err ->
+                _messages.tryEmit(err.message ?: "Watch sync failed")
+            }
         }
     }
 

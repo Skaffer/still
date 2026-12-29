@@ -17,10 +17,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,19 +48,22 @@ import com.still.theme.core.model.WallpaperSpec
 import com.still.theme.core.model.WallpaperStyle
 import com.still.theme.core.model.WatchClockStyle
 import com.still.theme.platform.DownloadState
+import com.still.theme.platform.WatchConnectionState
+import com.still.theme.platform.WatchPushState
 import com.still.theme.ui.StillViewModel
 import com.still.theme.ui.components.HairlineDivider
 import com.still.theme.ui.components.MinimalPillSelector
 import com.still.theme.ui.components.MonochromeButton
+import com.still.theme.ui.components.TactileSlider
 import com.still.theme.ui.components.WallpaperPreviewSurface
 import com.still.theme.ui.theme.StillThemeDefaults
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Clean, honest Pixel Watch 2 (Wear OS 7 WFF) Companion Screen:
- * Previews all 4 flagship Still Minimal watch faces (Active & AOD), opens the Pixel Watch editor,
- * downloads the signed Wear OS WFF APK to Documents/Still, or exports a custom circular PNG.
+ * Full Watch Studio with live Wear OS 6+ Watch Face Push syncing:
+ * Renders the exact active Dawnward shader, palette accent, clock style, seconds toggle, and
+ * background dim right on-device, signs/validates a WFF v2 APK, and pushes it to the watch.
  */
 @Composable
 fun WatchStudioScreen(
@@ -64,29 +73,85 @@ fun WatchStudioScreen(
     isBusy: Boolean,
 ) {
     val c = StillThemeDefaults.colors
-    var previewAmbient by remember { mutableStateOf(false) }
-    var previewClock by remember { mutableStateOf(WatchClockStyle.ANALOG) }
+    val settings by viewModel.settings.collectAsState()
+    val connState by viewModel.watchConnectionState.collectAsState()
+    val pushState by viewModel.watchPushState.collectAsState()
     val watchDl by viewModel.watchDownloadState.collectAsState()
+    var previewAmbient by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshWatchConnection()
+    }
 
     val palette = MinimalPalettes.byId(wallpaperSpec.paletteId)
     val inkColor = if (previewAmbient) Color(0xFFB5B2AA) else if (palette.isDark) Color(0xFFF5F3EE) else Color(0xFF181816)
-    val accentColor = if (previewAmbient) Color(0xFF6E6C66) else Color(0xFF000000L or palette.accentHex)
+    val accentColor = if (previewAmbient) Color(0xFF7A7770) else Color(0xFF000000L or palette.accentHex)
+    val clockStyle = settings.watchClockStyle
+    val showSeconds = settings.watchShowSeconds
+    val bgDim = settings.watchBgDim
+    val pushing = pushState is WatchPushState.Progress
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // Live Watch Connection Status Pill
         item {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
+            val (badgeLabel, badgeColor) = when (val st = connState) {
+                WatchConnectionState.Checking -> "CHECKING WATCH…" to c.inkSubtle
+                is WatchConnectionState.Connected -> "CONNECTED · ${st.displayName.uppercase()}" to c.positive
+                WatchConnectionState.CompanionMissing -> "INSTALL DAWNWARD ON WATCH" to c.warning
+                WatchConnectionState.Disconnected -> "NO WATCH CONNECTED" to c.inkMuted
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(c.surfaceElevated)
+                    .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                    .clickable { viewModel.refreshWatchConnection() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(badgeColor)
+                    )
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                        color = c.ink,
+                        maxLines = 1,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = "Refresh watch connection",
+                    tint = c.inkSubtle,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        // Architectural Circular Watch Preview (matches upgraded WFF v2 XML 1:1!)
+        item {
             Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(240.dp)
+                        .size(236.dp)
                         .clip(CircleShape)
                         .background(Color.Black)
                         .border(8.dp, Color(0xFF232321), CircleShape)
@@ -100,49 +165,95 @@ fun WatchStudioScreen(
                             dayPhase = dayPhase,
                             modifier = Modifier.fillMaxSize(),
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.24f))
-                        )
+                        if (bgDim > 0.005f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = bgDim))
+                            )
+                        }
                     }
 
+                    // Bezel-hugging left (Battery) & right (Steps) curved micro-arcs
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val pad = 13.dp.toPx()
+                        val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+                        val trackCol = inkColor.copy(alpha = if (previewAmbient) 0.14f else 0.22f)
+                        val fillCol = accentColor.copy(alpha = if (previewAmbient) 0.50f else 0.95f)
+                        val stroke = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                        // Left bezel arc (centered at 180°, i.e. 9 o'clock)
+                        drawArc(trackCol, startAngle = 154f, sweepAngle = 52f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        drawArc(fillCol, startAngle = 154f, sweepAngle = 44f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        // Right bezel arc (centered at 0°, i.e. 3 o'clock)
+                        drawArc(trackCol, startAngle = -26f, sweepAngle = 52f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        drawArc(fillCol, startAngle = -26f, sweepAngle = 32f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                    }
+
+                    // Clean architectural top Date header (Slot 100)
                     Text(
                         text = "SUN 27",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp, fontSize = 9.sp),
-                        color = inkColor.copy(alpha = if (previewAmbient) 0.55f else 0.82f),
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp, fontSize = 9.sp),
+                        color = inkColor.copy(alpha = if (previewAmbient) 0.55f else 0.85f),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 34.dp),
+                            .padding(top = 28.dp),
                     )
-                    WatchComplicationRingPreview(
-                        valueText = "92",
-                        progress = 0.92f,
-                        ink = inkColor,
-                        ambient = previewAmbient,
+
+                    // Left & Right bezel arc readouts (Slots 101 & 102)
+                    Text(
+                        text = "92%",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.88f),
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .padding(start = 24.dp),
                     )
-                    WatchComplicationRingPreview(
-                        valueText = "5.8k",
-                        progress = 0.58f,
-                        ink = inkColor,
-                        ambient = previewAmbient,
+                    Text(
+                        text = "5.8k",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.88f),
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(end = 24.dp),
+                            .padding(end = 22.dp),
                     )
 
-                    if (previewClock == WatchClockStyle.DIGITAL) {
+                    // Bottom 4th complication hairline pill (Slot 103)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 30.dp)
+                            .clip(RoundedCornerShape(100.dp))
+                            .border(1.dp, inkColor.copy(alpha = if (previewAmbient) 0.14f else 0.22f), RoundedCornerShape(100.dp))
+                            .padding(horizontal = 14.dp, vertical = 4.dp),
+                    ) {
                         Text(
-                            text = "10:09",
-                            color = inkColor,
-                            fontSize = 44.sp,
-                            fontWeight = FontWeight.Thin,
-                            fontFamily = FontFamily.SansSerif,
-                            letterSpacing = 1.sp,
+                            text = "06:42",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.8.sp),
+                            color = inkColor.copy(alpha = if (previewAmbient) 0.55f else 0.85f),
                         )
+                    }
+
+                    // Sculptural Digital (SYNC_TO_DEVICE size) vs Ultra-Thin Analog
+                    if (clockStyle == WatchClockStyle.DIGITAL) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "10:09",
+                                color = inkColor,
+                                fontSize = 48.sp,
+                                fontWeight = FontWeight.Thin,
+                                fontFamily = FontFamily.SansSerif,
+                                letterSpacing = 0.5.sp,
+                            )
+                            if (showSeconds && !previewAmbient) {
+                                Text(
+                                    text = "32",
+                                    color = accentColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Light,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                        }
                     } else {
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val cx = size.width / 2f
@@ -152,13 +263,13 @@ fun WatchStudioScreen(
                             for (i in 0 until 12) {
                                 val a = Math.toRadians(i * 30.0 - 90.0)
                                 val card = i % 3 == 0
-                                val inner = r * if (card) 0.84f else 0.88f
-                                val outer = r * 0.92f
+                                val inner = r * if (card) 0.80f else 0.84f
+                                val outer = r * 0.87f
                                 drawLine(
-                                    color = inkColor.copy(alpha = if (previewAmbient) (if (card) 0.45f else 0.2f) else (if (card) 0.7f else 0.35f)),
+                                    color = inkColor.copy(alpha = if (previewAmbient) (if (card) 0.42f else 0.18f) else (if (card) 0.65f else 0.30f)),
                                     start = Offset(cx + (cos(a) * inner).toFloat(), cy + (sin(a) * inner).toFloat()),
                                     end = Offset(cx + (cos(a) * outer).toFloat(), cy + (sin(a) * outer).toFloat()),
-                                    strokeWidth = if (card) 2.2f else 1.2f,
+                                    strokeWidth = if (card) 2.0f else 1.1f,
                                     cap = StrokeCap.Round,
                                 )
                             }
@@ -168,36 +279,36 @@ fun WatchStudioScreen(
                             drawLine(
                                 color = inkColor,
                                 start = Offset(cx, cy),
-                                end = Offset(cx + (cos(hrA) * r * 0.46f).toFloat(), cy + (sin(hrA) * r * 0.46f).toFloat()),
-                                strokeWidth = r * 0.03f,
+                                end = Offset(cx + (cos(hrA) * r * 0.45f).toFloat(), cy + (sin(hrA) * r * 0.45f).toFloat()),
+                                strokeWidth = r * 0.028f,
                                 cap = StrokeCap.Round,
                             )
                             drawLine(
                                 color = inkColor,
                                 start = Offset(cx, cy),
-                                end = Offset(cx + (cos(minA) * r * 0.68f).toFloat(), cy + (sin(minA) * r * 0.68f).toFloat()),
-                                strokeWidth = r * 0.018f,
+                                end = Offset(cx + (cos(minA) * r * 0.66f).toFloat(), cy + (sin(minA) * r * 0.66f).toFloat()),
+                                strokeWidth = r * 0.017f,
                                 cap = StrokeCap.Round,
                             )
-                            if (!previewAmbient) {
+                            if (showSeconds && !previewAmbient) {
                                 val secA = Math.toRadians((32.0 * 6.0) - 90.0)
                                 drawLine(
                                     color = accentColor,
-                                    start = Offset(cx - (cos(secA) * r * 0.14f).toFloat(), cy - (sin(secA) * r * 0.14f).toFloat()),
-                                    end = Offset(cx + (cos(secA) * r * 0.76f).toFloat(), cy + (sin(secA) * r * 0.76f).toFloat()),
+                                    start = Offset(cx - (cos(secA) * r * 0.12f).toFloat(), cy - (sin(secA) * r * 0.12f).toFloat()),
+                                    end = Offset(cx + (cos(secA) * r * 0.74f).toFloat(), cy + (sin(secA) * r * 0.74f).toFloat()),
                                     strokeWidth = r * 0.01f,
                                     cap = StrokeCap.Round,
                                 )
                             }
                             drawCircle(
                                 color = if (previewAmbient) Color.Black else inkColor,
-                                radius = r * 0.032f,
+                                radius = r * 0.03f,
                                 center = Offset(cx, cy),
                             )
                             if (previewAmbient) {
                                 drawCircle(
                                     color = inkColor,
-                                    radius = r * 0.032f,
+                                    radius = r * 0.03f,
                                     center = Offset(cx, cy),
                                     style = Stroke(width = 2f),
                                 )
@@ -206,23 +317,56 @@ fun WatchStudioScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = if (previewAmbient) "ALWAYS-ON PREVIEW · TAP WATCH TO TOGGLE" else "ACTIVE PREVIEW · TAP WATCH FOR AOD",
+                    text = if (previewAmbient) "ALWAYS-ON PREVIEW · TAP TO TOGGLE" else "ACTIVE PREVIEW · TAP FOR AOD",
                     style = MaterialTheme.typography.labelSmall,
                     color = c.inkSubtle,
                 )
             }
         }
 
-        // Quick preview toggles (preview only — actual WFF customization is edited inside Pixel Watch app)
+        // Primary 1-tap Watch Face Push button + status feedback
+        item {
+            MonochromeButton(
+                text = when (val st = pushState) {
+                    is WatchPushState.Progress -> st.label
+                    else -> "Sync to Watch"
+                },
+                onClick = { viewModel.syncWatchFaceNow() },
+                loading = pushing,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            when (val st = pushState) {
+                is WatchPushState.Synced -> {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text("Synced · ${st.summary}", style = MaterialTheme.typography.labelSmall, color = c.positive)
+                }
+                is WatchPushState.Error -> {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(st.message, style = MaterialTheme.typography.labelSmall, color = c.warning)
+                }
+                else -> {
+                    if (settings.watchLastSyncedSummary.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "Last synced: ${settings.watchLastSyncedSummary}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.inkSubtle,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Full Watch Studio Controls (synced directly inside WFF v2!)
         item {
             MinimalPillSelector(
                 items = WatchClockStyle.entries,
-                selected = previewClock,
-                label = { "${it.displayName} Preview" },
-                onSelect = { previewClock = it },
+                selected = clockStyle,
+                label = { it.displayName },
+                onSelect = { viewModel.setWatchClockStyle(it) },
             )
             Spacer(modifier = Modifier.height(8.dp))
             MinimalPillSelector(
@@ -231,9 +375,55 @@ fun WatchStudioScreen(
                 label = { it.displayName },
                 onSelect = { st -> viewModel.updateWallpaper { it.copy(style = st) } },
             )
+            Spacer(modifier = Modifier.height(14.dp))
+            TactileSlider(
+                label = "Background Dim",
+                value = bgDim,
+                valueRange = 0f..0.45f,
+                readoutText = "${(bgDim * 100).toInt()}%",
+                onValueChange = { viewModel.setWatchBgDim(it) },
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Seconds Display", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                    Text(
+                        "Sweep hand (Analog) or live seconds readout (Digital).",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.inkMuted,
+                    )
+                }
+                Switch(
+                    checked = showSeconds,
+                    onCheckedChange = { viewModel.setWatchShowSeconds(it) },
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Auto-Sync on Save & Circadian", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                    Text(
+                        "Updates your watch automatically when saving a wallpaper or shifting time-of-day mood.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.inkMuted,
+                    )
+                }
+                Switch(
+                    checked = settings.watchAutoSync,
+                    onCheckedChange = { viewModel.setWatchAutoSync(it) },
+                )
+            }
         }
 
-        // Actions
+        // Secondary Actions
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -242,6 +432,7 @@ fun WatchStudioScreen(
                 MonochromeButton(
                     text = "Open Watch App",
                     onClick = { viewModel.openPixelWatchApp() },
+                    outlined = true,
                     modifier = Modifier.weight(1f),
                 )
                 MonochromeButton(
@@ -254,21 +445,21 @@ fun WatchStudioScreen(
             }
         }
 
-        // Included WFF Faces & Download
+        // Standalone Dawnward Minimal section (for Wear OS 5 or standalone users)
         item {
             HairlineDivider()
             Spacer(modifier = Modifier.height(10.dp))
-            Text("DAWNWARD MINIMAL · WEAR OS WFF", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Text("DAWNWARD MINIMAL · STANDALONE WFF", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                "Includes all 4 flagship Dawnward faces (Phoenix Amber, Phoenix Cobalt, Luminous Ribbons, Solar Corona, Crest Horizon & Pure Black), Analog/Digital styles, 4 accents, and 3 complication slots — editable directly in the Pixel Watch app.",
+                "Standalone zero-dependency watch face on Google Play (Wear OS 5+) with curved Battery & Steps micro-arcs, top Date, bottom complication pill, and Analog/Digital clocks. Synced complications stay editable right on your watch.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
             Spacer(modifier = Modifier.height(12.dp))
             val downloading = watchDl is DownloadState.Downloading || watchDl is DownloadState.Verifying
             MonochromeButton(
-                text = "Download Watch APK to Documents/Dawnward",
+                text = "Download Standalone APK",
                 onClick = { viewModel.downloadAndShareWatchApk() },
                 outlined = true,
                 loading = downloading,
@@ -302,38 +493,5 @@ fun WatchStudioScreen(
         }
 
         item { Spacer(modifier = Modifier.height(24.dp)) }
-    }
-}
-
-@Composable
-private fun WatchComplicationRingPreview(
-    valueText: String,
-    progress: Float,
-    ink: Color,
-    ambient: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier.size(44.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                color = ink.copy(alpha = if (ambient) 0.14f else 0.22f),
-                style = Stroke(width = 2.5f),
-            )
-            drawArc(
-                color = ink.copy(alpha = if (ambient) 0.45f else 0.85f),
-                startAngle = -90f,
-                sweepAngle = 360f * progress,
-                useCenter = false,
-                style = Stroke(width = 2.5f, cap = StrokeCap.Round),
-            )
-        }
-        Text(
-            text = valueText,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-            color = ink.copy(alpha = if (ambient) 0.6f else 0.9f),
-        )
     }
 }

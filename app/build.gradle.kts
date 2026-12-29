@@ -27,8 +27,8 @@ android {
         applicationId = "ca.sonnenwind.dawnward"
         minSdk = 31
         targetSdk = 36
-        versionCode = 43
-        versionName = "1.6.5"
+        versionCode = 44
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -94,7 +94,13 @@ android {
 
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/versions/**",
+            )
         }
     }
 
@@ -102,6 +108,27 @@ android {
         unitTests {
             isReturnDefaultValues = true
         }
+    }
+}
+
+val dwfValidatorCli by configurations.creating
+
+val syncWearTemplateApk by tasks.registering(Copy::class) {
+    dependsOn(":wear-template:assembleRelease")
+    from(rootProject.file("wear-template/build/outputs/apk/release")) {
+        include("wear-template-release-unsigned.apk")
+        rename { "dawnward_watch_template.apk" }
+    }
+    into(file("src/main/assets"))
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncWearTemplateApk)
+}
+
+tasks.withType<Test>().configureEach {
+    doFirst {
+        systemProperty("dwf.validator.cli.classpath", dwfValidatorCli.asPath)
     }
 }
 
@@ -134,6 +161,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.zxing.core)
     implementation(libs.play.services.wearable)
+    implementation(libs.google.watchface.validator.android)
+    implementation(libs.android.apksig)
+    dwfValidatorCli(libs.google.watchface.validator.cli)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

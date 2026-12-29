@@ -116,6 +116,10 @@ object CircadianManager {
         prefs.setActivePack(pack)
         StillWidgetUpdater.refreshAll(context, pack.wallpaper)
 
+        if (prefs.snapshot.first().watchAutoSync) {
+            com.still.theme.platform.WatchSyncWorker.enqueueNow(context)
+        }
+
         if (syncAudioHaptics) {
             prefs.setGlobalNotificationHaptic(pack.haptic)
             if (Settings.System.canWrite(context)) {
