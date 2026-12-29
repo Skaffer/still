@@ -112,7 +112,7 @@ fun StillApp(
                                 .background(c.ink)
                         )
                         Text(
-                            text = "WISP",
+                            text = "DAWNWARD",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontFamily = FontFamily.Monospace,
                                 letterSpacing = 3.2.sp,

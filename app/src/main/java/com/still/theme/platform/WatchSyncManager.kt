@@ -44,7 +44,7 @@ object WatchSyncManager {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, "still_watch_${wallpaperSpec.style.name.lowercase()}_${wallpaperSpec.seed}.png")
                 put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Wisp Watch")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Dawnward Watch")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val resolver = context.contentResolver

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Wisp</string>
-    <string name="watch_face_name">Wisp Minimal</string>
+    <string name="app_name">Dawnward</string>
+    <string name="watch_face_name">Dawnward Minimal</string>
 
     <string name="cfg_background">Background</string>
     <string name="bg_amber">Phoenix Amber</string>

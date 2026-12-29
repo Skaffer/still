@@ -72,7 +72,7 @@ class UpdateCheckWorker(
 
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Wisp ${info.versionTag} available")
+            .setContentTitle("Dawnward ${info.versionTag} available")
             .setContentText("Tap to review release notes and update.")
             .setAutoCancel(true)
             .setContentIntent(pi)

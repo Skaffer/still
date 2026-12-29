@@ -138,7 +138,7 @@ class UpdateManager(
             val request = Request.Builder()
                 .url(url)
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "Wisp-Android/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "Dawnward-Android/${BuildConfig.VERSION_NAME}")
                 .build()
             client.newCall(request).execute().use { response ->
                 check(response.isSuccessful) { "GitHub API error (${response.code})" }
@@ -170,7 +170,7 @@ class UpdateManager(
             val apkFile = File(shareDir, info.apkName)
             val request = Request.Builder()
                 .url(info.apkUrl)
-                .header("User-Agent", "Wisp-Android/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "Dawnward-Android/${BuildConfig.VERSION_NAME}")
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
@@ -219,7 +219,7 @@ class UpdateManager(
 
     fun saveFileToDocuments(apkFile: File, displayName: String): Result<String> = runCatching {
         val resolver = context.contentResolver
-        val relPath = "${Environment.DIRECTORY_DOCUMENTS}/Wisp"
+        val relPath = "${Environment.DIRECTORY_DOCUMENTS}/Dawnward"
         val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
         // Remove any previous copy with the exact same name so we don't pile up duplicates
@@ -238,17 +238,17 @@ class UpdateManager(
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = resolver.insert(collection, values)
-            ?: error("Could not create file in Documents/Wisp")
+            ?: error("Could not create file in Documents/Dawnward")
         resolver.openOutputStream(uri)?.use { out ->
             FileInputStream(apkFile).use { input ->
                 input.copyTo(out)
             }
-        } ?: error("Could not write APK to Documents/Wisp")
+        } ?: error("Could not write APK to Documents/Dawnward")
 
         values.clear()
         values.put(MediaStore.MediaColumns.IS_PENDING, 0)
         resolver.update(uri, values, null, null)
-        "Documents/Wisp/$displayName"
+        "Documents/Dawnward/$displayName"
     }
 
     fun downloadAndVerify(info: UpdateInfo): Flow<DownloadState> = flow {
@@ -258,7 +258,7 @@ class UpdateManager(
 
             val request = Request.Builder()
                 .url(info.apkUrl)
-                .header("User-Agent", "Wisp-Android/${BuildConfig.VERSION_NAME}")
+                .header("User-Agent", "Dawnward-Android/${BuildConfig.VERSION_NAME}")
                 .build()
 
             client.newCall(request).execute().use { response ->

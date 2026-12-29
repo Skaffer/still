@@ -128,7 +128,7 @@
             android:label="@string/widget_shuffle_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.northlight.wisp.ACTION_WIDGET_SHUFFLE" />
+                <action android:name="com.sonnenwind.dawnward.ACTION_WIDGET_SHUFFLE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

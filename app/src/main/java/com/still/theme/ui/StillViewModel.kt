@@ -280,10 +280,10 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "image/png"
                     putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_TEXT, "Wisp Theme Pack: ${_activePack.value.name}\n${exportSeedCode()}")
+                    putExtra(Intent.EXTRA_TEXT, "Dawnward Theme Pack: ${_activePack.value.name}\n${exportSeedCode()}")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                val chooser = Intent.createChooser(sendIntent, "Share Wisp Pack").apply {
+                val chooser = Intent.createChooser(sendIntent, "Share Dawnward Pack").apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(chooser)
@@ -656,7 +656,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             }
             context.startActivity(intent)
         }.onFailure {
-            _messages.tryEmit("Open Settings → Display → Screen saver → Wisp Ambient")
+            _messages.tryEmit("Open Settings → Display → Screen saver → Dawnward Ambient")
         }
     }
 
@@ -681,7 +681,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             val snap = settings.value
             val phase = StillLiveWallpaperService.computeEffectiveDayPhase(snap.refreshSchedule, snap.dayPhase)
             WatchSyncManager.exportWatchPng(context, _activePack.value.wallpaper, phase)
-                .onSuccess { _messages.tryEmit("Saved to Pictures/Wisp Watch") }
+                .onSuccess { _messages.tryEmit("Saved to Pictures/Dawnward Watch") }
                 .onFailure { err -> _messages.tryEmit("Export error: ${err.message}") }
             _isBusy.value = false
         }

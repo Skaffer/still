@@ -149,6 +149,6 @@ class StillShuffleWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_SHUFFLE = "com.northlight.wisp.ACTION_WIDGET_SHUFFLE"
+        const val ACTION_SHUFFLE = "com.sonnenwind.dawnward.ACTION_WIDGET_SHUFFLE"
     }
 }

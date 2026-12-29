@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        const val EXTRA_OPEN_AMBIENT = "com.northlight.wisp.EXTRA_OPEN_AMBIENT"
-        const val EXTRA_OPEN_PACKS = "com.northlight.wisp.EXTRA_OPEN_PACKS"
+        const val EXTRA_OPEN_AMBIENT = "com.sonnenwind.dawnward.EXTRA_OPEN_AMBIENT"
+        const val EXTRA_OPEN_PACKS = "com.sonnenwind.dawnward.EXTRA_OPEN_PACKS"
     }
 }

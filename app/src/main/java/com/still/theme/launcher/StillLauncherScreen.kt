@@ -528,7 +528,7 @@ fun StillLauncherScreen(
 
                 when (menuTab) {
                     0 -> {
-                        SheetActionRow("Open Wisp Studio", "Wallpapers, sounds, haptics & watch", ink, inkMuted) {
+                        SheetActionRow("Open Dawnward Studio", "Wallpapers, sounds, haptics & watch", ink, inkMuted) {
                             showHomeMenu = false
                             onOpenStudio()
                         }

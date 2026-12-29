@@ -27,7 +27,7 @@ class PackageInstallerReceiver : BroadcastReceiver() {
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {
-                Toast.makeText(context, "Wisp updated successfully", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Dawnward updated successfully", Toast.LENGTH_SHORT).show()
             }
             else -> {
                 Log.w("StillUpdater", "Install status=$status msg=$message")
@@ -41,6 +41,6 @@ class PackageInstallerReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_INSTALL_STATUS = "com.northlight.wisp.ACTION_INSTALL_STATUS"
+        const val ACTION_INSTALL_STATUS = "com.sonnenwind.dawnward.ACTION_INSTALL_STATUS"
     }
 }

@@ -65,9 +65,9 @@ fun SettingsSheet(
                 .padding(horizontal = 24.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Wisp Settings & Updates", style = MaterialTheme.typography.titleMedium, color = c.ink)
+            Text("Dawnward Settings & Updates", style = MaterialTheme.typography.titleMedium, color = c.ink)
             Text(
-                "BY NORTHLIGHT · V${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                "BY SONNENWIND · V${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 style = MaterialTheme.typography.labelSmall,
                 color = c.inkSubtle,
             )
@@ -181,7 +181,7 @@ fun SettingsSheet(
                     Text("$vText — launching Android installer.", style = MaterialTheme.typography.labelSmall, color = c.positive)
                 }
                 is DownloadState.NeedsInstallPermission -> {
-                    Text("Grant 'Install unknown apps' for Wisp, then tap Download & Install again.", style = MaterialTheme.typography.bodyMedium, color = c.warning)
+                    Text("Grant 'Install unknown apps' for Dawnward, then tap Download & Install again.", style = MaterialTheme.typography.bodyMedium, color = c.warning)
                 }
                 is DownloadState.Error -> {
                     Text(dl.message, style = MaterialTheme.typography.bodyMedium, color = c.warning)
@@ -190,10 +190,10 @@ fun SettingsSheet(
             }
 
             HairlineDivider()
-            Text("WISP HOME (LAUNCHER)", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            Text("DAWNWARD HOME (LAUNCHER)", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Text(
-                if (isDefaultHome) "Wisp Home is currently your default launcher. Use Switch Launcher anytime to return to Pixel Launcher."
-                else "Use Wisp as a minimalist, wallpaper-first Home Screen with a typography favorites list, swipe-up drawer, and private RSS Briefing.",
+                if (isDefaultHome) "Dawnward Home is currently your default launcher. Use Switch Launcher anytime to return to Pixel Launcher."
+                else "Use Dawnward as a minimalist, wallpaper-first Home Screen with a typography favorites list, swipe-up drawer, and private RSS Briefing.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
@@ -222,12 +222,12 @@ fun SettingsSheet(
             HairlineDivider()
             Text("AMBIENT SCREEN SAVER", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Text(
-                "Use your active Wisp wallpaper and drifting OLED clock as Android's charging screen saver.",
+                "Use your active Dawnward wallpaper and drifting OLED clock as Android's charging screen saver.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )
             Text(
-                "Tip: On Pixel, turn off Screen saver → Low-light mode if dark rooms override Wisp with the basic dim clock.",
+                "Tip: On Pixel, turn off Screen saver → Low-light mode if dark rooms override Dawnward with the basic dim clock.",
                 style = MaterialTheme.typography.labelSmall,
                 color = c.inkSubtle,
             )

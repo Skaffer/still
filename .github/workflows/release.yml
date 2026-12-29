@@ -65,10 +65,10 @@ jobs:
         run: |
           mkdir -p release-output
           TAG_NAME="${{ github.event.inputs.tag || github.ref_name }}"
-          APK_NAME="wisp-${TAG_NAME}.apk"
-          WEAR_APK_NAME="wisp-wear-${TAG_NAME}.apk"
-          AAB_NAME="wisp-${TAG_NAME}.aab"
-          WEAR_AAB_NAME="wisp-wear-${TAG_NAME}.aab"
+          APK_NAME="dawnward-${TAG_NAME}.apk"
+          WEAR_APK_NAME="dawnward-wear-${TAG_NAME}.apk"
+          AAB_NAME="dawnward-${TAG_NAME}.aab"
+          WEAR_AAB_NAME="dawnward-wear-${TAG_NAME}.aab"
           cp app/build/outputs/apk/release/app-release.apk "release-output/${APK_NAME}"
           cp wear/build/outputs/apk/release/wear-release.apk "release-output/${WEAR_APK_NAME}"
           cp app/build/outputs/bundle/release/app-release.aab "release-output/${AAB_NAME}"
@@ -91,7 +91,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.northlight.wisp
+          packageName: com.sonnenwind.dawnward
           releaseFiles: app/build/outputs/bundle/release/app-release.aab
           track: internal
           status: completed
@@ -101,7 +101,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.northlight.wisp.watchface
+          packageName: com.sonnenwind.dawnward.watchface
           releaseFiles: wear/build/outputs/bundle/release/wear-release.aab
           track: internal
           status: completed

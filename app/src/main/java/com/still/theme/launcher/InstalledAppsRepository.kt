@@ -160,7 +160,7 @@ object InstalledAppsRepository {
         val picked = preferred.filter { it in byPkg }.toMutableList()
         if (picked.size < 5) {
             for (app in installed) {
-                if (app.packageName !in picked && app.packageName != "com.northlight.wisp") {
+                if (app.packageName !in picked && app.packageName != "com.sonnenwind.dawnward") {
                     picked += app.packageName
                 }
                 if (picked.size >= 5) break
