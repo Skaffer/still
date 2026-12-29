@@ -20,10 +20,15 @@
 -keep class com.still.theme.platform.PhoneWearSyncService { *; }
 -keep class com.still.theme.platform.WatchSyncWorker { *; }
 
-# Keep Watch Face Push validator & Xerces XML Schema 1.1 reflection classes intact
+# Keep Watch Face Push validator, Xerces XML Schema 1.1 & XML APIs matching Android bootclasspath
 -keep class com.google.android.wearable.watchface.validator.** { *; }
 -keep class org.apache.xerces.** { *; }
+-keep class org.apache.xml.** { *; }
+-keep class org.apache.xmlcommons.** { *; }
 -keep class org.eclipse.wst.xml.xpath2.** { *; }
+-keep class org.w3c.** { *; }
+-keep class org.xml.** { *; }
+-keep class javax.xml.** { *; }
 
 # Optional JVM-only annotation processor / XPath2 classes pulled in by validator-push-android
 -dontwarn javax.lang.model.**
