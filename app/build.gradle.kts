@@ -24,11 +24,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.sonnenwind.dawnward"
+        applicationId = "ca.sonnenwind.dawnward"
         minSdk = 31
         targetSdk = 35
-        versionCode = 39
-        versionName = "1.6.1"
+        versionCode = 40
+        versionName = "1.6.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

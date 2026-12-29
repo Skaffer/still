@@ -20,11 +20,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.sonnenwind.dawnward.watchface"
+        applicationId = "ca.sonnenwind.dawnward.watchface"
         minSdk = 33
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.1.1"
+        versionCode = 22
+        versionName = "1.1.2"
     }
 
     val releaseKeystorePath = resolveSecret("STILL_KEYSTORE_PATH")

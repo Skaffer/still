@@ -41,6 +41,6 @@ class PackageInstallerReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val ACTION_INSTALL_STATUS = "com.sonnenwind.dawnward.ACTION_INSTALL_STATUS"
+        const val ACTION_INSTALL_STATUS = "ca.sonnenwind.dawnward.ACTION_INSTALL_STATUS"
     }
 }
