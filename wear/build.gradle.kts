@@ -17,14 +17,14 @@ fun resolveSecret(key: String): String? =
 
 android {
     namespace = "com.still.theme"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ca.sonnenwind.dawnward.watchface"
         minSdk = 33
-        targetSdk = 35
-        versionCode = 22
-        versionName = "1.1.2"
+        targetSdk = 36
+        versionCode = 23
+        versionName = "1.1.3"
     }
 
     val releaseKeystorePath = resolveSecret("STILL_KEYSTORE_PATH")

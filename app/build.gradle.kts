@@ -21,14 +21,14 @@ fun resolveSecret(key: String): String? =
 
 android {
     namespace = "com.still.theme"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "ca.sonnenwind.dawnward"
         minSdk = 31
-        targetSdk = 35
-        versionCode = 40
-        versionName = "1.6.2"
+        targetSdk = 36
+        versionCode = 41
+        versionName = "1.6.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -69,6 +69,9 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
         }
         debug {
             isMinifyEnabled = false
