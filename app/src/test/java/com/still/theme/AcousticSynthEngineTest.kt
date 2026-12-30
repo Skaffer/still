@@ -17,7 +17,7 @@ class AcousticSynthEngineTest {
     fun allTonesAndCuratedMotifsProduceCleanNonClippingAudio() {
         for (timbre in SoundTimbre.entries) {
             for (mode in SoundMode.entries) {
-                for (motif in CuratedMotifs.forMode(mode)) {
+                for (motif in CuratedMotifs.forMode(mode, timbre)) {
                     val spec = SoundSpec(
                         mode = mode,
                         timbre = timbre,
@@ -43,6 +43,25 @@ class AcousticSynthEngineTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun legacySoundTimbreNamesDeserializeCleanlyToSignatureVoices() {
+        assertEquals(SoundTimbre.PHOENIX, SoundTimbre.fromSerializedName("CHIME"))
+        assertEquals(SoundTimbre.RIBBONS, SoundTimbre.fromSerializedName("CRYSTAL"))
+        assertEquals(SoundTimbre.CORONA, SoundTimbre.fromSerializedName("DEW"))
+        assertEquals(SoundTimbre.CORONA, SoundTimbre.fromSerializedName("TICK"))
+        assertEquals(SoundTimbre.HORIZON, SoundTimbre.fromSerializedName("VELVET"))
+    }
+
+    @Test
+    fun nightWarmthOffsetReducesPeakAndKeepsAudioClean() {
+        val spec = SoundSpec(SoundMode.NOTIFICATION, SoundTimbre.CORONA, motifId = 0)
+        val dayAudio = AcousticSynthEngine.generate(spec, timeWarmthOffset = -0.10f)
+        val nightAudio = AcousticSynthEngine.generate(spec, timeWarmthOffset = 0.26f)
+        val dayPeak = dayAudio.pcmStereo.maxOf { abs(it.toInt()) }
+        val nightPeak = nightAudio.pcmStereo.maxOf { abs(it.toInt()) }
+        assertTrue("Expected night peak ($nightPeak) < day peak ($dayPeak)", nightPeak < dayPeak)
     }
 
     @Test

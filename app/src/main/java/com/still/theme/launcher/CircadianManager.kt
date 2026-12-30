@@ -95,7 +95,7 @@ object CircadianManager {
         val savedEntities = StillDatabase.get(context.applicationContext).themePackDao().observeAll().first()
         val pack = savedEntities.firstOrNull { it.id == packId }?.toModel() ?: return@withContext null
 
-        applyPackNow(context.applicationContext, prefs, pack, cfg.syncAudioHaptics)
+        applyPackNow(context.applicationContext, prefs, pack, targetSlot, cfg.syncAudioHaptics)
         prefs.setCircadianConfig(
             cfg.copy(
                 lastAppliedSlotName = targetSlot.name,
@@ -109,6 +109,7 @@ object CircadianManager {
         context: Context,
         prefs: StillPreferences,
         pack: ThemePack,
+        slot: CircadianSlot,
         syncAudioHaptics: Boolean,
     ) {
         prefs.setActiveLiveWallpaper(pack.wallpaper)
@@ -127,9 +128,10 @@ object CircadianManager {
                     SoundApplier.generateAndApply(
                         context = context,
                         soundSpec = pack.notification,
-                        displayName = "${pack.name} Notification",
+                        displayName = "${pack.name} ${slot.displayName} Notification",
                         hapticSpec = pack.haptic,
                         embedHaptics = true,
+                        timeWarmthOffset = slot.soundWarmthOffset,
                     )
                 }
             }

@@ -211,6 +211,7 @@ fun StillApp(
                     viewModel = viewModel,
                     activeMode = activeSoundMode,
                     spec = viewModel.activeSoundSpec(),
+                    activeWallpaperStyle = activePack.wallpaper.style,
                     generatedAudio = generatedAudio,
                     embedHaptics = settings.embedHapticsInAudio,
                     isBusy = isBusy,

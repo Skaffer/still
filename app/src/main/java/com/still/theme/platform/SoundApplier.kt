@@ -31,9 +31,10 @@ object SoundApplier {
         displayName: String,
         hapticSpec: HapticSpec? = null,
         embedHaptics: Boolean = true,
+        timeWarmthOffset: Float = 0f,
     ): Result<SoundApplyResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val audio = AcousticSynthEngine.generate(soundSpec)
+            val audio = AcousticSynthEngine.generate(soundSpec, timeWarmthOffset = timeWarmthOffset)
             val frames = audio.pcmStereo.size / 2
             val hapticPcm = if (embedHaptics && hapticSpec != null) {
                 val events = HapticPatternSynthesizer.synthesize(hapticSpec)

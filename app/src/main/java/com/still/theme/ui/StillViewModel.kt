@@ -405,12 +405,41 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Wallpaper Studio ---
     fun updateWallpaper(transform: (WallpaperSpec) -> WallpaperSpec) {
+        var styleChangedTo: com.still.theme.core.model.WallpaperStyle? = null
         _activePack.update { pack ->
-            pack.copy(wallpaper = transform(pack.wallpaper))
+            val updated = transform(pack.wallpaper)
+            if (updated.style != pack.wallpaper.style) {
+                styleChangedTo = updated.style
+                val matched = com.still.theme.core.model.SoundTimbre.forWallpaper(updated.style)
+                pack.copy(
+                    wallpaper = updated,
+                    notification = pack.notification.copy(timbre = matched),
+                    ringtone = pack.ringtone.copy(timbre = matched),
+                    alarm = pack.alarm.copy(timbre = matched),
+                )
+            } else {
+                pack.copy(wallpaper = updated)
+            }
         }
         val current = _activePack.value.wallpaper
         _canRevertWallpaper.value = lastSavedWallpaper != null && current != lastSavedWallpaper
+        if (styleChangedTo != null) {
+            resynthesizeActiveSound(autoPlay = false)
+        }
         schedulePersistActivePack(syncLiveIfActive = true)
+    }
+
+    fun matchSoundVoiceToWallpaper(autoPreview: Boolean = true) {
+        val matched = com.still.theme.core.model.SoundTimbre.forWallpaper(_activePack.value.wallpaper.style)
+        _activePack.update { pack ->
+            pack.copy(
+                notification = pack.notification.copy(timbre = matched),
+                ringtone = pack.ringtone.copy(timbre = matched),
+                alarm = pack.alarm.copy(timbre = matched),
+            )
+        }
+        resynthesizeActiveSound(autoPlay = autoPreview)
+        schedulePersistActivePack(syncLiveIfActive = false)
     }
 
     fun revertWallpaper() {

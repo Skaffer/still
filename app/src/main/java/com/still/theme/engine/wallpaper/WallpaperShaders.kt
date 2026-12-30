@@ -300,122 +300,192 @@ object WallpaperShaders {
     """.trimIndent()
 
     /**
-     * 3. Solar Corona — Magnetic Corona Loops: a pure OLED eclipse disc framed by
-     * sweeping eccentric elliptical orbital filaments, traveling specular glints,
-     * a gliding diamond-ring crescent flare, and a spiraling coronal tap wave.
+     * 3. Solar Corona — Architectural Astrolabe Eclipse: a locked-center razor-sharp perfect
+     * eclipse circle with an inner optical crescent bounce, tangent-hugging diamond glint,
+     * micro-degree astrolabe tick ring, and counter-rotating partial orbital arcs with drifting
+     * luminous comet nodes.
      */
     private val SOLAR_CORONA_BODY = """
         void main() {
+            const float PI = 3.14159265;
+            const float TAU = 6.28318531;
+
             vec2 p = aspectUv();
             float px = pxSize();
-            float radius = mix(0.18, 0.34, uScale);
-            float loopCount = mix(10.0, 20.0, uComplexity);
+            float radius = mix(0.18, 0.31, uScale);
+            float arcCount = mix(4.0, 12.0, uComplexity);
             float glowAmt = mix(0.14, 1.0, uSoftness);
-            float orbitSpeed = mix(0.05, 0.34, uMotion);
+            float orbitSpeed = mix(0.04, 0.30, uMotion);
             float s = mod(uSeed, 997.0) * 0.29;
-            float t = uTime * orbitSpeed;
+            float t = uTime;
 
-            // User-controllable eclipse anchor (defaults cleanly to upper-center)
-            vec2 center = vec2(uOffset.x * 0.36, 0.12 + uOffset.y * 0.42);
+            // Single locked center guarantees a mathematically perfect eclipse circle
+            vec2 center = vec2(uOffset.x * 0.36, 0.10 + uOffset.y * 0.42);
             vec2 q = p - center;
             float r = length(q);
             float angle = atan(q.y, q.x);
+            float dr = r - radius;
 
             vec3 col = uBg;
 
-            float dr = r - radius;
-            float crescentAngle = s * 0.7 + t * 0.45;
-            float crescent = 0.26 + 0.74 * pow(clamp(0.5 + 0.5 * cos(angle - crescentAngle), 0.001, 1.0), 1.5);
+            // Smooth gliding crescent illumination around the limb
+            float crescentAngle = s * 0.7 + t * orbitSpeed * 0.38;
+            float cresDot = clamp(0.5 + 0.5 * cos(angle - crescentAngle), 0.001, 1.0);
+            float crescent = 0.24 + 0.76 * pow(cresDot, 1.85);
 
             // Soft diffused outer coronal atmospheric wash
-            float outerGlow = exp(-max(dr, 0.0) / mix(0.045, 0.20, uSoftness)) * smoothstep(radius * 0.78, radius, r);
-            col = mix(col, uPrimary, outerGlow * (0.34 + glowAmt * 0.32) * crescent);
+            float outerGlow = exp(-max(dr, 0.0) / mix(0.045, 0.20, uSoftness)) * smoothstep(radius * 0.96, radius, r);
+            col = mix(col, uPrimary, outerGlow * (0.30 + glowAmt * 0.28) * crescent);
 
-            // Quiet eclipse breath & gliding crescent glint around the tapped angle
-            float tActive = (uTouchAge >= 0.0 && uTouchAge < 1.40)
-                ? (smoothstep(0.0, 0.14, uTouchAge) * (1.0 - smoothstep(0.18, 1.40, uTouchAge)))
+            // Subtle angular comet wake on tap (zero harsh circular flash)
+            float tActive = (uTouchAge >= 0.0 && uTouchAge < 1.45)
+                ? (smoothstep(0.0, 0.12, uTouchAge) * (1.0 - smoothstep(0.18, 1.45, uTouchAge)))
                 : 0.0;
             vec2 tpRaw = uTouchPos - 0.5;
             float asp = uResolution.x / max(uResolution.y, 1.0);
             if (asp >= 1.0) tpRaw.x *= asp; else tpRaw.y /= asp;
+            tpRaw += uTilt * 0.085;
             float touchAngle = atan(tpRaw.y - center.y, tpRaw.x - center.x);
-            float ab = clamp(0.5 + 0.5 * cos(angle - (touchAngle + uTouchAge * 0.85)), 0.0, 1.0);
-            float rimBreath = exp(-(abs(dr) / 0.045)) * (ab * ab * ab) * tActive;
+            float touchWake = 0.0;
+            if (tActive > 0.001) {
+                float dA = abs(mod(angle - touchAngle + PI, TAU) - PI);
+                float waveFront = uTouchAge * 1.45;
+                float dw = (dA - waveFront) / 0.34;
+                touchWake = exp(-(dw * dw)) * tActive;
+            }
 
-            // Tight radial early-out so deep black OLED pixels skip the magnetic loop completely
-            float lineW = mix(0.85, 2.0, uSoftness) * px;
-            float haloW = mix(0.006, 0.028, uSoftness);
+            float lineW = mix(0.85, 1.9, uSoftness) * px;
+            float haloW = mix(0.005, 0.022, uSoftness);
             float haloCutoff = haloW * 4.0 + lineW;
-            float maxLoopR = radius * 1.68 + haloCutoff + 0.05;
 
-            if (r < maxLoopR && r > radius * 0.72) {
-                for (int i = 0; i < 20; i++) {
-                    float fi = float(i);
-                    if (fi >= loopCount) break;
-                    float norm = fi / max(loopCount - 1.0, 1.0);
-
-                    // Golden-angle tilted eccentric elliptical magnetic loops
-                    float tiltAng = fi * 2.39996 + s * 1.1 + t * (0.14 + norm * 0.16) * (mod(fi, 2.0) < 0.5 ? 1.0 : -1.0);
-                    float ca = cos(tiltAng);
-                    float sa = sin(tiltAng);
-
-                    // Slight parallax drift per orbital plane for delicate 3D depth
-                    vec2 qLoop = q + uTilt * (norm - 0.35) * 0.038;
-                    vec2 rotQ = vec2(qLoop.x * ca - qLoop.y * sa, qLoop.x * sa + qLoop.y * ca);
-
-                    float ecc = mix(1.06, 1.38, fract(fi * 0.618 + s * 0.37));
-                    float rx = radius * (1.03 + norm * 0.56) * ecc;
-                    float ry = radius * (1.01 + norm * 0.44);
-
-                    // Fast approximate Euclidean distance to the ellipse perimeter
-                    vec2 normQ = vec2(rotQ.x / max(rx, 0.001), rotQ.y / max(ry, 0.001));
-                    float ellLen = length(normQ);
-                    float ellDist = abs(ellLen - 1.0) * min(rx, ry);
-                    if (ellDist > haloCutoff) continue;
-
-                    float loopAngle = atan(rotQ.y, rotQ.x);
-                    float glintPhase = fract(loopAngle / 6.2831853 - t * (0.14 + norm * 0.08) + fi * 0.17 + s);
-                    float gp = (glintPhase - 0.5) / 0.19;
-                    float glint = exp(-gp * gp);
-
-                    // Subtle orbital glint awakening along loops near the tapped angle
-                    float touchWave = 0.0;
-                    if (tActive > 0.001) {
-                        float angDiff = clamp(0.5 + 0.5 * cos(angle - (touchAngle + uTouchAge * 0.95)), 0.001, 1.0);
-                        touchWave = (angDiff * angDiff * angDiff) * (1.0 - norm * 0.45) * tActive * 0.42;
-                    }
-
-                    float fadeBand = (0.34 + 0.66 * crescent) * (1.0 - norm * 0.38);
-                    float core = 1.0 - smoothstep(lineW * 0.45 - px, lineW * 0.45 + px, ellDist);
-                    float energy = clamp(glint + touchWave, 0.0, 1.15);
-                    float halo = exp(-ellDist / haloW) * glowAmt * (0.06 + energy * 0.28) * fadeBand;
-
-                    vec3 loopCol = mix(uSecondary, uAccent, clamp(0.24 + (1.0 - norm) * 0.36 + energy * 0.72, 0.0, 1.0));
-                    col = mix(col, mix(uPrimary, uAccent, 0.72), clamp(halo * 0.58, 0.0, 0.72));
-                    col = mix(col, loopCol, clamp(core * fadeBand * (0.42 + energy * 0.58), 0.0, 1.0));
+            // 1. Subtle equatorial compass hairlines fading softly into OLED negative space
+            float axisMinR = radius * 1.15;
+            float axisMaxR = radius * 1.92;
+            if (r > axisMinR && r < axisMaxR) {
+                float axisMask = smoothstep(axisMinR, axisMinR + 0.05, r) * (1.0 - smoothstep(axisMaxR - 0.12, axisMaxR, r));
+                float dHoriz = abs(q.y);
+                float dVert = abs(q.x);
+                float dAxis = min(dHoriz, dVert);
+                if (dAxis < px * 2.5) {
+                    float aLine = (1.0 - smoothstep(px * 0.25, px * 1.25, dAxis)) * axisMask * (0.12 + touchWake * 0.18);
+                    col = mix(col, mix(uSecondary, uAccent, 0.5), aLine);
                 }
             }
 
-            // Razor-thin primary eclipse rim + gliding diamond-ring crescent flare
-            float rimW = mix(1.0, 2.6, uSoftness) * px;
-            float rimCore = 1.0 - smoothstep(rimW * 0.45 - px, rimW * 0.45 + px, abs(dr));
-            float rimHalo = exp(-abs(dr) / mix(0.006, 0.026, uSoftness)) * glowAmt;
+            // 2. Micro-degree astrolabe tick ring hugging outside the perfect circle
+            float tickIn = radius * 1.048;
+            float tickCardOut = radius * 1.112;
+            if (r > tickIn - px * 2.0 && r < tickCardOut + px * 2.0) {
+                float tickCount = 72.0;
+                float cell = TAU / tickCount;
+                float wrapped = mod(angle + PI + cell * 0.5, TAU);
+                float tickIdx = floor(wrapped / cell);
+                float tickPhase = wrapped - tickIdx * cell - cell * 0.5;
+                float perpTick = abs(tickPhase) * r;
 
-            vec2 flarePt = center + vec2(cos(crescentAngle), sin(crescentAngle)) * radius;
-            float dFlare = length(p - flarePt);
-            float diamondFlare = exp(-(dFlare * dFlare) / mix(0.0014, 0.0055, uSoftness)) * (0.55 + glowAmt * 0.45);
+                float isCard = 1.0 - smoothstep(0.0, 0.5, min(mod(tickIdx, 18.0), 18.0 - mod(tickIdx, 18.0)));
+                float isMajor = 1.0 - smoothstep(0.0, 0.5, min(mod(tickIdx, 6.0), 6.0 - mod(tickIdx, 6.0)));
+                float tickOut = mix(mix(radius * 1.066, radius * 1.090, isMajor), tickCardOut, isCard);
 
-            col = mix(col, mix(uPrimary, uAccent, 0.85), clamp(rimHalo * crescent * 0.65, 0.0, 0.8));
-            col = mix(col, uAccent, clamp(rimCore * (0.45 + crescent * 0.55) + diamondFlare * 0.68, 0.0, 1.0));
+                float radialMask = smoothstep(tickIn - px, tickIn + px, r) * (1.0 - smoothstep(tickOut - px, tickOut + px, r));
+                float halfTickW = mix(px * 0.55, px * 0.95, isCard);
+                float tickCore = (1.0 - smoothstep(halfTickW - px * 0.45, halfTickW + px * 0.65, perpTick)) * radialMask;
+                float tickIntensity = mix(0.24, 0.72, max(isMajor * 0.6, isCard)) * (0.35 + 0.65 * crescent) + touchWake * 0.45;
+                vec3 tickCol = mix(uSecondary, uAccent, 0.35 + isCard * 0.65);
+                col = mix(col, tickCol, clamp(tickCore * tickIntensity, 0.0, 1.0));
+            }
 
-            // Velvet OLED eclipse inner shadow disc with subtle depth parallax shift
-            vec2 discCenter = center + uTilt * 0.025 + vec2(cos(crescentAngle + 3.14159), sin(crescentAngle + 3.14159)) * 0.010;
-            float discDist = length(p - discCenter) - (radius - 0.003);
-            float innerMask = 1.0 - smoothstep(-0.006, 0.003, discDist);
-            col = mix(col, uBg, innerMask * 0.96);
+            // 3. Concentric partial astrolabe orbital arcs & drifting luminous comet nodes
+            float maxArcR = radius * 1.88 + haloCutoff + 0.06;
+            if (r > radius * 1.08 && r < maxArcR) {
+                for (int i = 0; i < 12; i++) {
+                    float fi = float(i);
+                    if (fi >= arcCount) break;
+                    float norm = fi / max(arcCount - 1.0, 1.0);
 
-            // Re-stamp diamond flare glint slightly across the crescent edge + quiet tap breath
-            col = mix(col, uAccent, clamp(diamondFlare * 0.34 + rimBreath * 0.34, 0.0, 0.62));
+                    // Delicate layer parallax solely on outer astrolabe planes (hero circle stays locked!)
+                    vec2 qArc = q + uTilt * (norm * 0.022);
+                    float rArc = length(qArc);
+                    float arcR = radius * (1.15 + norm * 0.56 + 0.024 * sin(fi * 2.1 + s));
+                    float da = abs(rArc - arcR);
+                    if (da > haloCutoff && da > 0.024) continue;
+
+                    float aArc = atan(qArc.y, qArc.x);
+                    float dir = mod(fi, 2.0) < 0.5 ? 1.0 : -1.0;
+                    float layerSpeed = orbitSpeed * mix(0.18, 0.68, fract(fi * 0.618 + s * 0.23)) * dir;
+                    float headAng = fi * 2.39996 + s * 1.3 + t * layerSpeed;
+                    float arcSpan = mix(1.05, 2.75, fract(fi * 0.382 + s * 0.41));
+
+                    // Leading arc fade (bright comet head tapering softly backward)
+                    float behind = mod((headAng - aArc) * dir, TAU);
+                    float primarySeg = (behind <= arcSpan)
+                        ? smoothstep(0.0, 0.028, behind) * pow(max(1.0 - behind / arcSpan, 0.001), 1.45)
+                        : 0.0;
+
+                    // Subtle counter-balance ghost arc opposite the primary span
+                    float behindOpp = mod((headAng + PI - aArc) * dir, TAU);
+                    float oppSpan = arcSpan * 0.46;
+                    float oppSeg = (behindOpp <= oppSpan)
+                        ? smoothstep(0.0, 0.06, behindOpp) * (1.0 - smoothstep(oppSpan * 0.35, oppSpan, behindOpp)) * 0.32
+                        : 0.0;
+
+                    float segMask = max(primarySeg, oppSeg);
+                    float layerFade = (1.0 - norm * 0.38) * (0.42 + 0.58 * crescent);
+
+                    if (segMask > 0.002 && da < haloCutoff) {
+                        float core = (1.0 - smoothstep(lineW * 0.45 - px, lineW * 0.45 + px, da)) * segMask;
+                        float energy = clamp(primarySeg * 0.9 + touchWake * 0.55, 0.0, 1.15);
+                        float halo = exp(-da / haloW) * glowAmt * segMask * (0.06 + energy * 0.24) * layerFade;
+                        vec3 arcCol = mix(uSecondary, uAccent, clamp(0.28 + primarySeg * 0.65 + touchWake * 0.45, 0.0, 1.0));
+                        col = mix(col, mix(uPrimary, uAccent, 0.72), clamp(halo * 0.62, 0.0, 0.75));
+                        col = mix(col, arcCol, clamp(core * layerFade * (0.46 + energy * 0.54), 0.0, 1.0));
+                    }
+
+                    // Crisp drifting comet node bead at the head of alternating & inner arcs
+                    if (mod(fi, 2.0) < 0.5 || fi < 3.0) {
+                        vec2 headPt = vec2(cos(headAng), sin(headAng)) * arcR;
+                        vec2 dBead = qArc - headPt;
+                        float b2 = dot(dBead, dBead);
+                        if (b2 < 0.0025) {
+                            float beadDist = sqrt(b2);
+                            float beadR = mix(px * 1.9, px * 3.4, 1.0 - norm * 0.35);
+                            float beadCore = 1.0 - smoothstep(beadR - px * 0.8, beadR + px * 0.8, beadDist);
+                            float beadGlow = exp(-b2 / mix(0.00014, 0.00058, uSoftness)) * (0.45 + glowAmt * 0.55);
+                            float bFade = (1.0 - norm * 0.32) * (0.62 + 0.38 * crescent + touchWake * 0.35);
+                            col = mix(col, uAccent, clamp((beadGlow * 0.58 + beadCore) * bFade, 0.0, 1.0));
+                        }
+                    }
+                }
+            }
+
+            // 4. Exact concentric inner velvet shadow disc + optical inner crescent bounce
+            float innerMask = 1.0 - smoothstep(-px * 1.2, px * 1.2, dr);
+            if (innerMask > 0.001) {
+                float innerBounce = exp(-max(-dr, 0.0) / mix(0.012, 0.042, uSoftness)) * pow(cresDot, 2.8);
+                vec3 discCol = mix(uBg, mix(uPrimary, uAccent, 0.55), innerBounce * (0.14 + glowAmt * 0.14 + touchWake * 0.18));
+                col = mix(col, discCol, innerMask);
+            }
+
+            // 5. Razor-sharp perfect eclipse rim + tangent-hugging anisotropic diamond glint
+            float rimW = mix(1.1, 2.4, uSoftness) * px;
+            float rimCore = 1.0 - smoothstep(rimW * 0.45 - px * 0.8, rimW * 0.45 + px * 0.8, abs(dr));
+            float rimHalo = exp(-abs(dr) / mix(0.0045, 0.020, uSoftness)) * glowAmt;
+
+            vec2 uDir = vec2(cos(crescentAngle), sin(crescentAngle));
+            vec2 tDir = vec2(-uDir.y, uDir.x);
+            vec2 rel = q - uDir * radius;
+            float dRadial = dot(rel, uDir);
+            float dTang = dot(rel, tDir);
+            float glintArc = exp(-(dTang * dTang) / mix(0.0018, 0.0068, uSoftness))
+                * exp(-(dRadial * dRadial) / mix(0.000035, 0.00014, uSoftness));
+            float glintPin = exp(-dot(rel, rel) / mix(0.00038, 0.0013, uSoftness)) * (0.45 + glowAmt * 0.40);
+
+            col = mix(col, mix(uPrimary, uAccent, 0.85), clamp(rimHalo * (crescent * 0.72 + touchWake * 0.38), 0.0, 0.85));
+            col = mix(
+                col,
+                uAccent,
+                clamp(rimCore * (0.42 + crescent * 0.58 + touchWake * 0.45) + glintArc * 0.72 + glintPin * 0.52, 0.0, 1.0)
+            );
 
             col = applyGrain(col, 0.014);
             fragColor = vec4(col, 1.0);

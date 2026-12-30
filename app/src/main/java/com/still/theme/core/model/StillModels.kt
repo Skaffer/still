@@ -1,6 +1,12 @@
 package com.still.theme.core.model
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -38,9 +44,9 @@ enum class WallpaperStyle(
     ),
     SOLAR_CORONA(
         displayName = "Solar Corona",
-        subtitle = "Luminous eclipse halo & micro-rays",
+        subtitle = "Astrolabe eclipse & orbital arcs",
         scaleLabel = "Radius",
-        complexityLabel = "Rays",
+        complexityLabel = "Arcs",
         softnessLabel = "Glow",
         motionLabel = "Orbit",
         shaderId = 2,
@@ -191,15 +197,44 @@ data class WallpaperSpec(
 )
 
 /**
- * 5 unmistakably distinct, studio-sculpted UI/minimalist voices (glossy stereo detune + onset sheen).
+ * 4 bespoke Signature Wallpaper Voices — each physically modeled to echo its matching wallpaper.
+ * Legacy enum names (CRYSTAL, CHIME, DEW, VELVET, TICK) deserialize cleanly via [SoundTimbreSerializer].
  */
-@Serializable
-enum class SoundTimbre(val displayName: String) {
-    CRYSTAL("Crystal"),
-    CHIME("Chime"),
-    DEW("Dew"),
-    VELVET("Velvet"),
-    TICK("Tick"),
+@Serializable(with = SoundTimbreSerializer::class)
+enum class SoundTimbre(val displayName: String, val subtitle: String) {
+    PHOENIX("Phoenix", "Warm ember harp & rising breath"),
+    RIBBONS("Ribbons", "Bowed glass silk sweep L→R"),
+    CORONA("Corona", "Astrolabe bell & micro-tick shimmer"),
+    HORIZON("Horizon", "Valley felt piano & mist echo");
+
+    companion object {
+        fun forWallpaper(style: WallpaperStyle): SoundTimbre = when (style) {
+            WallpaperStyle.PHOENIX_PLUME -> PHOENIX
+            WallpaperStyle.LUMINOUS_RIBBONS -> RIBBONS
+            WallpaperStyle.SOLAR_CORONA -> CORONA
+            WallpaperStyle.CREST_HORIZON -> HORIZON
+        }
+
+        fun fromSerializedName(raw: String): SoundTimbre = when (raw.uppercase()) {
+            "PHOENIX", "CHIME" -> PHOENIX
+            "RIBBONS", "CRYSTAL" -> RIBBONS
+            "CORONA", "DEW", "TICK" -> CORONA
+            "HORIZON", "VELVET" -> HORIZON
+            else -> PHOENIX
+        }
+    }
+}
+
+object SoundTimbreSerializer : KSerializer<SoundTimbre> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("SoundTimbre", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: SoundTimbre) {
+        encoder.encodeString(value.name)
+    }
+
+    override fun deserialize(decoder: Decoder): SoundTimbre =
+        SoundTimbre.fromSerializedName(decoder.decodeString())
 }
 
 @Serializable
@@ -227,71 +262,142 @@ data class SoundMotif(
 )
 
 object CuratedMotifs {
-    val NOTIFICATION: List<SoundMotif> = listOf(
+    val NOTIFICATION_PHOENIX: List<SoundMotif> = listOf(
         SoundMotif(
-            id = 0, name = "Single Dot", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.22f, loopGapBeats = 0.4f,
-            notes = listOf(MotifNote(0f, 0f, 1.0f, 0.92f)),
-        ),
-        SoundMotif(
-            id = 1, name = "Double Tap", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.095f, loopGapBeats = 0.5f,
-            notes = listOf(
-                MotifNote(0f, 0f, 0.85f, 0.80f, -0.12f),
-                MotifNote(1.0f, 0f, 1.15f, 0.94f, 0.12f),
-            ),
-        ),
-        SoundMotif(
-            id = 2, name = "Rising Fifth", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.105f, loopGapBeats = 0.5f,
-            notes = listOf(
-                MotifNote(0f, 0f, 1.0f, 0.82f, -0.14f),
-                MotifNote(1.0f, 7f, 1.45f, 0.94f, 0.14f),
-            ),
-        ),
-        SoundMotif(
-            id = 3, name = "Warm Ninth", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.09f, loopGapBeats = 0.6f,
-            notes = listOf(
-                MotifNote(0f, 0f, 1.25f, 0.78f, -0.16f),
-                MotifNote(0.85f, 7f, 1.3f, 0.86f, 0f),
-                MotifNote(1.75f, 14f, 1.75f, 0.90f, 0.16f),
-            ),
-        ),
-        SoundMotif(
-            id = 4, name = "Falling Third", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.11f, loopGapBeats = 0.5f,
-            notes = listOf(
-                MotifNote(0f, 4f, 1.0f, 0.88f, -0.12f),
-                MotifNote(1.0f, 0f, 1.5f, 0.84f, 0.12f),
-            ),
-        ),
-        SoundMotif(
-            id = 5, name = "Call & Echo", mode = SoundMode.NOTIFICATION,
+            id = 0, name = "Ember Lift", mode = SoundMode.NOTIFICATION,
             baseBeatSec = 0.115f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 7f, 1.0f, 0.94f, -0.14f),
-                MotifNote(1.3f, 7f, 1.2f, 0.44f, 0.22f),
+                MotifNote(0f, 0f, 1.15f, 0.80f, -0.18f),
+                MotifNote(1.0f, 7f, 1.60f, 0.94f, 0.16f),
             ),
         ),
         SoundMotif(
-            id = 6, name = "Spark", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.075f, loopGapBeats = 0.5f,
+            id = 1, name = "Wing Beat", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.10f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 0f, 0.8f, 0.76f, -0.08f),
-                MotifNote(0.95f, 12f, 1.35f, 0.92f, 0.10f),
+                MotifNote(0f, 0f, 0.95f, 0.78f, -0.16f),
+                MotifNote(1.0f, 4f, 1.35f, 0.92f, 0.14f),
             ),
         ),
         SoundMotif(
-            id = 7, name = "Confirm", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.09f, loopGapBeats = 0.5f,
+            id = 2, name = "Spark", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.082f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 2f, 0.85f, 0.78f, -0.12f),
-                MotifNote(1.0f, 7f, 1.0f, 0.86f, 0.02f),
-                MotifNote(2.0f, 9f, 1.6f, 0.94f, 0.14f),
+                MotifNote(0f, 0f, 0.90f, 0.76f, -0.10f),
+                MotifNote(0.95f, 12f, 1.45f, 0.92f, 0.12f),
+            ),
+        ),
+        SoundMotif(
+            id = 3, name = "Ascent", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.095f, loopGapBeats = 0.6f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.25f, 0.74f, -0.20f),
+                MotifNote(0.85f, 7f, 1.35f, 0.84f, 0f),
+                MotifNote(1.70f, 14f, 1.85f, 0.92f, 0.20f),
             ),
         ),
     )
+
+    val NOTIFICATION_RIBBONS: List<SoundMotif> = listOf(
+        SoundMotif(
+            id = 0, name = "Silk Drift", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.12f, loopGapBeats = 0.6f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.55f, 0.76f, -0.26f),
+                MotifNote(0.75f, 7f, 1.65f, 0.82f, 0f),
+                MotifNote(1.50f, 14f, 1.95f, 0.88f, 0.26f),
+            ),
+        ),
+        SoundMotif(
+            id = 1, name = "Crossfade", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.125f, loopGapBeats = 0.5f,
+            notes = listOf(
+                MotifNote(0f, 4f, 1.45f, 0.86f, -0.22f),
+                MotifNote(1.0f, 0f, 1.80f, 0.82f, 0.22f),
+            ),
+        ),
+        SoundMotif(
+            id = 2, name = "Loom", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.105f, loopGapBeats = 0.5f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.20f, 0.78f, -0.24f),
+                MotifNote(0.95f, 9f, 1.55f, 0.90f, 0.24f),
+            ),
+        ),
+        SoundMotif(
+            id = 3, name = "Fold", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.28f, loopGapBeats = 0.4f,
+            notes = listOf(MotifNote(0f, 0f, 1.35f, 0.90f, 0f)),
+        ),
+    )
+
+    val NOTIFICATION_CORONA: List<SoundMotif> = listOf(
+        SoundMotif(
+            id = 0, name = "Astrolabe", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.115f, loopGapBeats = 0.5f,
+            notes = listOf(
+                MotifNote(0f, 7f, 1.15f, 0.92f, -0.14f),
+                MotifNote(1.25f, 7f, 1.30f, 0.46f, 0.22f),
+            ),
+        ),
+        SoundMotif(
+            id = 1, name = "Orbit", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.095f, loopGapBeats = 0.5f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.0f, 0.78f, -0.20f),
+                MotifNote(0.9f, 7f, 1.1f, 0.84f, 0.02f),
+                MotifNote(1.8f, 12f, 1.55f, 0.90f, 0.22f),
+            ),
+        ),
+        SoundMotif(
+            id = 2, name = "Equinox", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.105f, loopGapBeats = 0.5f,
+            notes = listOf(
+                MotifNote(0f, 0f, 0.95f, 0.80f, -0.18f),
+                MotifNote(1.05f, 0f, 1.35f, 0.94f, 0.18f),
+            ),
+        ),
+        SoundMotif(
+            id = 3, name = "Totality", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.24f, loopGapBeats = 0.4f,
+            notes = listOf(MotifNote(0f, 2f, 1.25f, 0.92f, 0f)),
+        ),
+    )
+
+    val NOTIFICATION_HORIZON: List<SoundMotif> = listOf(
+        SoundMotif(
+            id = 0, name = "Valley Fifth", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.13f, loopGapBeats = 0.6f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.45f, 0.82f, -0.18f),
+                MotifNote(1.05f, 7f, 1.95f, 0.92f, 0.18f),
+            ),
+        ),
+        SoundMotif(
+            id = 1, name = "Dawn", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.105f, loopGapBeats = 0.6f,
+            notes = listOf(
+                MotifNote(0f, 2f, 1.25f, 0.76f, -0.18f),
+                MotifNote(0.95f, 7f, 1.35f, 0.84f, 0f),
+                MotifNote(1.90f, 9f, 1.90f, 0.92f, 0.18f),
+            ),
+        ),
+        SoundMotif(
+            id = 2, name = "Mist", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.28f, loopGapBeats = 0.4f,
+            notes = listOf(MotifNote(0f, 0f, 1.35f, 0.90f, 0f)),
+        ),
+        SoundMotif(
+            id = 3, name = "Ridge", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.125f, loopGapBeats = 0.5f,
+            notes = listOf(
+                MotifNote(0f, 5f, 1.30f, 0.86f, -0.14f),
+                MotifNote(1.05f, 0f, 1.85f, 0.84f, 0.16f),
+            ),
+        ),
+    )
+
+    val NOTIFICATION: List<SoundMotif> = NOTIFICATION_PHOENIX
 
     /**
      * Polished 2-part A/B call-and-response ringtone motifs (clean, musical, minimal).
@@ -453,27 +559,33 @@ object CuratedMotifs {
         ),
     )
 
-    fun forMode(mode: SoundMode): List<SoundMotif> = when (mode) {
-        SoundMode.NOTIFICATION -> NOTIFICATION
+    fun forMode(mode: SoundMode, timbre: SoundTimbre = SoundTimbre.PHOENIX): List<SoundMotif> = when (mode) {
+        SoundMode.NOTIFICATION -> when (timbre) {
+            SoundTimbre.PHOENIX -> NOTIFICATION_PHOENIX
+            SoundTimbre.RIBBONS -> NOTIFICATION_RIBBONS
+            SoundTimbre.CORONA -> NOTIFICATION_CORONA
+            SoundTimbre.HORIZON -> NOTIFICATION_HORIZON
+        }
         SoundMode.RINGTONE -> RINGTONE
         SoundMode.ALARM -> ALARM
     }
 
-    fun resolve(mode: SoundMode, id: Int): SoundMotif {
-        val list = forMode(mode)
-        return list.firstOrNull { it.id == id } ?: list.first()
+    fun resolve(mode: SoundMode, id: Int, timbre: SoundTimbre = SoundTimbre.PHOENIX): SoundMotif {
+        val list = forMode(mode, timbre)
+        val safeId = ((id % list.size) + list.size) % list.size
+        return list.firstOrNull { it.id == safeId } ?: list.first()
     }
 }
 
 @Serializable
 data class SoundSpec(
     val mode: SoundMode = SoundMode.NOTIFICATION,
-    val timbre: SoundTimbre = SoundTimbre.CRYSTAL,
-    val motifId: Int = 2,
-    val warmth: Float = 0.45f,
+    val timbre: SoundTimbre = SoundTimbre.PHOENIX,
+    val motifId: Int = 0,
+    val warmth: Float = 0.46f,
     val pitch: Float = 0.46f,
     val speedDecay: Float = 0.52f,
-    val space: Float = 0.22f,
+    val space: Float = 0.24f,
 )
 
 @Serializable

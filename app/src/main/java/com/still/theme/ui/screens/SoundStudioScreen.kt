@@ -34,6 +34,7 @@ import com.still.theme.core.model.GeneratedAudio
 import com.still.theme.core.model.SoundMode
 import com.still.theme.core.model.SoundSpec
 import com.still.theme.core.model.SoundTimbre
+import com.still.theme.core.model.WallpaperStyle
 import com.still.theme.ui.StillViewModel
 import com.still.theme.ui.components.HairlineDivider
 import com.still.theme.ui.components.MinimalPillSelector
@@ -47,6 +48,7 @@ fun SoundStudioScreen(
     viewModel: StillViewModel,
     activeMode: SoundMode,
     spec: SoundSpec,
+    activeWallpaperStyle: WallpaperStyle,
     generatedAudio: GeneratedAudio?,
     embedHaptics: Boolean,
     isBusy: Boolean,
@@ -54,8 +56,10 @@ fun SoundStudioScreen(
     val c = StillThemeDefaults.colors
     val isPlaying by viewModel.soundPlayer.isPlaying.collectAsState()
     val progress by viewModel.soundPlayer.progress.collectAsState()
-    val motifOptions = CuratedMotifs.forMode(activeMode)
-    val activeMotif = CuratedMotifs.resolve(activeMode, spec.motifId)
+    val motifOptions = CuratedMotifs.forMode(activeMode, spec.timbre)
+    val activeMotif = CuratedMotifs.resolve(activeMode, spec.motifId, spec.timbre)
+    val matchedVoice = SoundTimbre.forWallpaper(activeWallpaperStyle)
+    val isMatchedToWallpaper = spec.timbre == matchedVoice
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Pinned mode switcher + waveform/playback card (matches Wallpaper Studio ergonomics)
@@ -148,13 +152,43 @@ fun SoundStudioScreen(
         ) {
             item {
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("VOICE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("SIGNATURE VOICE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                    if (!isMatchedToWallpaper) {
+                        Text(
+                            text = "MATCH ${matchedVoice.displayName.uppercase()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.ink,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                                .clickable { viewModel.matchSoundVoiceToWallpaper(autoPreview = true) }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    } else {
+                        Text(
+                            text = "MATCHES WALLPAPER",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.positive,
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 MinimalPillSelector(
                     items = SoundTimbre.entries,
                     selected = spec.timbre,
                     label = { it.displayName },
                     onSelect = { t -> viewModel.updateActiveSound(autoPreview = true) { it.copy(timbre = t) } },
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = spec.timbre.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.inkMuted,
                 )
             }
 

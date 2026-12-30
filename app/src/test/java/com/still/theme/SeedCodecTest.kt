@@ -43,7 +43,7 @@ class SeedCodecTest {
                     tiltParallax = idx % 2 == 0,
                 ),
                 ringtone = SoundSpec(SoundMode.RINGTONE, timbre, idx % 8, 0.6f, 0.4f, 0.5f, 0.2f),
-                notification = SoundSpec(SoundMode.NOTIFICATION, timbre, idx % 8, 0.3f, 0.6f, 0.4f, 0.1f),
+                notification = SoundSpec(SoundMode.NOTIFICATION, timbre, idx % 4, 0.3f, 0.6f, 0.4f, 0.1f),
                 alarm = SoundSpec(SoundMode.ALARM, timbre, idx % 4, 0.7f, 0.35f, 0.3f, 0.25f),
                 haptic = HapticSpec(
                     style = hStyle,

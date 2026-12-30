@@ -40,11 +40,15 @@ data class HomeFolder(
 )
 
 @Serializable
-enum class CircadianSlot(val displayName: String, val previewDayPhase: Float) {
-    MORNING("Morning", 0.26f),
-    DAY("Day", 0.56f),
-    NIGHT("Night", 0.06f),
-    FOCUS("Focus / DND", 0.18f),
+enum class CircadianSlot(
+    val displayName: String,
+    val previewDayPhase: Float,
+    val soundWarmthOffset: Float,
+) {
+    MORNING("Morning", 0.26f, 0.00f),
+    DAY("Day", 0.56f, -0.10f),
+    NIGHT("Night", 0.06f, 0.26f),
+    FOCUS("Focus / DND", 0.18f, 0.20f),
 }
 
 @Serializable
