@@ -47,6 +47,7 @@ import com.still.theme.core.model.MinimalPalettes
 import com.still.theme.core.model.WallpaperSpec
 import com.still.theme.core.model.WallpaperStyle
 import com.still.theme.core.model.WatchClockStyle
+import com.still.theme.engine.wallpaper.CachedWallpaperThumbnail
 import com.still.theme.platform.DownloadState
 import com.still.theme.platform.WatchConnectionState
 import com.still.theme.platform.WatchPushState
@@ -55,7 +56,6 @@ import com.still.theme.ui.components.HairlineDivider
 import com.still.theme.ui.components.MinimalPillSelector
 import com.still.theme.ui.components.MonochromeButton
 import com.still.theme.ui.components.TactileSlider
-import com.still.theme.ui.components.WallpaperPreviewSurface
 import com.still.theme.ui.theme.StillThemeDefaults
 import kotlin.math.cos
 import kotlin.math.sin
@@ -162,10 +162,14 @@ fun WatchStudioScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (!previewAmbient) {
-                        WallpaperPreviewSurface(
+                        // Static rendered thumbnail matches what actually syncs to the watch 1:1
+                        CachedWallpaperThumbnail(
                             spec = wallpaperSpec,
                             dayPhase = dayPhase,
+                            widthPx = 450,
+                            heightPx = 450,
                             modifier = Modifier.fillMaxSize(),
+                            contentDescription = "Static watch face preview",
                         )
                         if (bgDim > 0.005f) {
                             Box(
@@ -176,81 +180,78 @@ fun WatchStudioScreen(
                         }
                     }
 
-                    // Bezel-hugging left (Battery) & right (Steps) curved micro-arcs
+                    // Lowered bezel-hugging left (Battery) & right (Steps) curved micro-arcs
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val pad = 13.dp.toPx()
+                        val pad = 12.dp.toPx()
                         val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
-                        val trackCol = inkColor.copy(alpha = if (previewAmbient) 0.14f else 0.22f)
+                        val trackCol = inkColor.copy(alpha = if (previewAmbient) 0.14f else 0.24f)
                         val fillCol = accentColor.copy(alpha = if (previewAmbient) 0.50f else 0.95f)
-                        val stroke = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-                        // Left bezel arc (centered at 180°, i.e. 9 o'clock)
-                        drawArc(trackCol, startAngle = 154f, sweepAngle = 52f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
-                        drawArc(fillCol, startAngle = 154f, sweepAngle = 44f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
-                        // Right bezel arc (centered at 0°, i.e. 3 o'clock)
-                        drawArc(trackCol, startAngle = -26f, sweepAngle = 52f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
-                        drawArc(fillCol, startAngle = -26f, sweepAngle = 32f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        val stroke = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
+                        // Left bezel arc (WFF 220..272 -> Canvas 130..182)
+                        drawArc(trackCol, startAngle = 130f, sweepAngle = 52f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        drawArc(fillCol, startAngle = 130f, sweepAngle = 44f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        // Right bezel arc (WFF 88..140 -> Canvas -2..50)
+                        drawArc(trackCol, startAngle = -2f, sweepAngle = 52f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        drawArc(fillCol, startAngle = -2f, sweepAngle = 32f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
                     }
 
-                    // Clean architectural top Date header (Slot 100)
+                    // Bigger architectural top Date header (Slot 100)
                     Text(
-                        text = "SUN 27",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp, fontSize = 9.sp),
-                        color = inkColor.copy(alpha = if (previewAmbient) 0.55f else 0.85f),
+                        text = "Dec 31",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp, fontSize = 12.5.sp),
+                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 28.dp),
+                            .padding(top = 24.dp),
                     )
 
-                    // Left & Right bezel arc readouts (Slots 101 & 102)
+                    // Lower-left & lower-right bezel arc readouts with generous room (Slots 101 & 102)
                     Text(
-                        text = "92%",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.88f),
+                        text = "98%",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
                         modifier = Modifier
                             .align(Alignment.CenterStart)
-                            .padding(start = 24.dp),
+                            .padding(start = 24.dp, top = 56.dp),
                     )
                     Text(
                         text = "5.8k",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.88f),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(end = 22.dp),
+                            .padding(end = 22.dp, top = 56.dp),
                     )
 
-                    // Bottom 4th complication hairline pill (Slot 103)
-                    Box(
+                    // Clean borderless bottom complication (Slot 103)
+                    Text(
+                        text = "4°",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp, letterSpacing = 0.6.sp),
+                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.88f),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 30.dp)
-                            .clip(RoundedCornerShape(100.dp))
-                            .border(1.dp, inkColor.copy(alpha = if (previewAmbient) 0.14f else 0.22f), RoundedCornerShape(100.dp))
-                            .padding(horizontal = 14.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            text = "06:42",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.8.sp),
-                            color = inkColor.copy(alpha = if (previewAmbient) 0.55f else 0.85f),
-                        )
-                    }
+                            .padding(bottom = 38.dp),
+                    )
 
-                    // Sculptural Digital (SYNC_TO_DEVICE size) vs Ultra-Thin Analog
+                    // Sculptural larger Digital (SYNC_TO_DEVICE) vs Ultra-Thin Analog
                     if (clockStyle == WatchClockStyle.DIGITAL) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(bottom = 14.dp),
+                        ) {
                             Text(
                                 text = "10:09",
                                 color = inkColor,
-                                fontSize = 48.sp,
-                                fontWeight = FontWeight.Thin,
+                                fontSize = 56.sp,
+                                fontWeight = FontWeight.Light,
                                 fontFamily = FontFamily.SansSerif,
-                                letterSpacing = 0.5.sp,
+                                letterSpacing = 0.4.sp,
                             )
                             if (showSeconds && !previewAmbient) {
                                 Text(
                                     text = "32",
                                     color = accentColor,
-                                    fontSize = 12.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Light,
                                     fontFamily = FontFamily.Monospace,
                                 )
@@ -322,7 +323,7 @@ fun WatchStudioScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = if (previewAmbient) "ALWAYS-ON PREVIEW · TAP TO TOGGLE" else "ACTIVE PREVIEW · TAP FOR AOD",
+                    text = if (previewAmbient) "ALWAYS-ON PREVIEW · TAP TO TOGGLE" else "STATIC WATCH PREVIEW · TAP FOR AOD",
                     style = MaterialTheme.typography.labelSmall,
                     color = c.inkSubtle,
                 )

@@ -291,50 +291,50 @@ object WatchFaceApkBuilder {
         val cx = WATCH_SIZE / 2f
         val cy = WATCH_SIZE / 2f
 
-        // Subtle bezel-hugging battery & steps arcs
+        // Lowered bezel-hugging battery & steps arcs (matching WFF v2 220..272 & 88..140)
         val arcRect = RectF(13f, 13f, WATCH_SIZE - 13f, WATCH_SIZE - 13f)
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3f
+            strokeWidth = 3.5f
             strokeCap = Paint.Cap.ROUND
             color = Color.argb(56, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
         }
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3f
+            strokeWidth = 3.5f
             strokeCap = Paint.Cap.ROUND
             color = accentArgb
         }
-        canvas.drawArc(arcRect, 154f, 52f, false, trackPaint)
-        canvas.drawArc(arcRect, 154f, 44f, false, fillPaint)
-        canvas.drawArc(arcRect, -26f, 52f, false, trackPaint)
-        canvas.drawArc(arcRect, -26f, 34f, false, fillPaint)
+        canvas.drawArc(arcRect, 130f, 52f, false, trackPaint)
+        canvas.drawArc(arcRect, 130f, 44f, false, fillPaint)
+        canvas.drawArc(arcRect, -2f, 52f, false, trackPaint)
+        canvas.drawArc(arcRect, -2f, 34f, false, fillPaint)
 
         // Top date label
         val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(210, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
-            textSize = 17f
+            color = Color.argb(225, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
+            textSize = 24f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         }
-        canvas.drawText("SUN 27", cx, 76f, datePaint)
+        canvas.drawText("Dec 31", cx, 74f, datePaint)
 
         if (clockStyle == WatchClockStyle.DIGITAL) {
             val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkArgb
-                textSize = 86f
+                textSize = 106f
                 textAlign = Paint.Align.CENTER
-                typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL)
+                typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             }
-            canvas.drawText("10:09", cx, cy + 28f, timePaint)
+            canvas.drawText("10:09", cx, 224f, timePaint)
             if (showSeconds) {
                 val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = accentArgb
-                    textSize = 20f
+                    textSize = 26f
                     textAlign = Paint.Align.CENTER
                     typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
                 }
-                canvas.drawText("32", cx, cy + 62f, secPaint)
+                canvas.drawText("32", cx, 286f, secPaint)
             }
         } else {
             val handPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -365,13 +365,14 @@ object WatchFaceApkBuilder {
             canvas.drawCircle(cx, cy, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inkArgb })
         }
 
-        // Bottom pill hint
-        val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.5f
-            color = Color.argb(46, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
+        // Clean borderless bottom complication text hint
+        val bottomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(215, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
+            textSize = 24f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         }
-        canvas.drawRoundRect(RectF(126f, 348f, 324f, 390f), 21f, 21f, pillPaint)
+        canvas.drawText("4°", cx, 360f, bottomPaint)
         return out
     }
 
