@@ -291,24 +291,13 @@ object WatchFaceApkBuilder {
         val cx = WATCH_SIZE / 2f
         val cy = WATCH_SIZE / 2f
 
-        // Centered bezel-hugging battery & steps arcs (matching WFF v2 244..294 & 66..116)
-        val arcRect = RectF(13f, 13f, WATCH_SIZE - 13f, WATCH_SIZE - 13f)
-        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3.5f
+        // Clean Swiss 2-column complications row divider (matches WFF v2 slot 101 | 102)
+        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(68, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
+            strokeWidth = 1.5f
             strokeCap = Paint.Cap.ROUND
-            color = Color.argb(56, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
         }
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3.5f
-            strokeCap = Paint.Cap.ROUND
-            color = accentArgb
-        }
-        canvas.drawArc(arcRect, 154f, 50f, false, trackPaint)
-        canvas.drawArc(arcRect, 154f, 42f, false, fillPaint)
-        canvas.drawArc(arcRect, -24f, 50f, false, trackPaint)
-        canvas.drawArc(arcRect, -24f, 32f, false, fillPaint)
+        canvas.drawLine(cx, 278f, cx, 302f, dividerPaint)
 
         // Top date label
         val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -318,6 +307,15 @@ object WatchFaceApkBuilder {
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         }
         canvas.drawText("Dec 31", cx, 74f, datePaint)
+
+        val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(220, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
+            textSize = 24f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        }
+        canvas.drawText("98%", 132f, 298f, sidePaint)
+        canvas.drawText("5.8k", 318f, 298f, sidePaint)
 
         if (clockStyle == WatchClockStyle.DIGITAL) {
             val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

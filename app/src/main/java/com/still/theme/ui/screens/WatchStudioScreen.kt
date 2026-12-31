@@ -180,21 +180,6 @@ fun WatchStudioScreen(
                         }
                     }
 
-                    // Centered bezel-hugging left (Battery) & right (Steps) curved micro-arcs
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val pad = 12.dp.toPx()
-                        val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
-                        val trackCol = inkColor.copy(alpha = if (previewAmbient) 0.14f else 0.24f)
-                        val fillCol = accentColor.copy(alpha = if (previewAmbient) 0.50f else 0.95f)
-                        val stroke = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
-                        // Left bezel arc (WFF 244..294 -> Canvas 154..204)
-                        drawArc(trackCol, startAngle = 154f, sweepAngle = 50f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
-                        drawArc(fillCol, startAngle = 154f, sweepAngle = 42f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
-                        // Right bezel arc (WFF 66..116 -> Canvas -24..26)
-                        drawArc(trackCol, startAngle = -24f, sweepAngle = 50f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
-                        drawArc(fillCol, startAngle = -24f, sweepAngle = 32f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
-                    }
-
                     // Bigger architectural top Date header (Slot 100)
                     Text(
                         text = "Dec 31",
@@ -205,23 +190,30 @@ fun WatchStudioScreen(
                             .padding(top = 24.dp),
                     )
 
-                    // Generous unclipped left & right bezel readouts (Slots 101 & 102)
-                    Text(
-                        text = "98%",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
+                    // Balanced unclipped 2-column complication row (Slots 101 | 102)
+                    Row(
                         modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = 24.dp, top = 26.dp),
-                    )
-                    Text(
-                        text = "5.8k",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 22.dp, top = 26.dp),
-                    )
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 72.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        Text(
+                            text = "98%",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp),
+                            color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 1.dp, height = 13.dp)
+                                .background(inkColor.copy(alpha = if (previewAmbient) 0.18f else 0.28f))
+                        )
+                        Text(
+                            text = "5.8k",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp),
+                            color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
+                        )
+                    }
 
                     // Clean borderless bottom complication (Slot 103)
                     Text(
