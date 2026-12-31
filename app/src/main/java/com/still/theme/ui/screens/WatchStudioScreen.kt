@@ -180,19 +180,19 @@ fun WatchStudioScreen(
                         }
                     }
 
-                    // Lowered bezel-hugging left (Battery) & right (Steps) curved micro-arcs
+                    // Centered bezel-hugging left (Battery) & right (Steps) curved micro-arcs
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val pad = 12.dp.toPx()
                         val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
                         val trackCol = inkColor.copy(alpha = if (previewAmbient) 0.14f else 0.24f)
                         val fillCol = accentColor.copy(alpha = if (previewAmbient) 0.50f else 0.95f)
                         val stroke = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
-                        // Left bezel arc (WFF 220..272 -> Canvas 130..182)
-                        drawArc(trackCol, startAngle = 130f, sweepAngle = 52f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
-                        drawArc(fillCol, startAngle = 130f, sweepAngle = 44f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
-                        // Right bezel arc (WFF 88..140 -> Canvas -2..50)
-                        drawArc(trackCol, startAngle = -2f, sweepAngle = 52f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
-                        drawArc(fillCol, startAngle = -2f, sweepAngle = 32f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        // Left bezel arc (WFF 244..294 -> Canvas 154..204)
+                        drawArc(trackCol, startAngle = 154f, sweepAngle = 50f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        drawArc(fillCol, startAngle = 154f, sweepAngle = 42f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        // Right bezel arc (WFF 66..116 -> Canvas -24..26)
+                        drawArc(trackCol, startAngle = -24f, sweepAngle = 50f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
+                        drawArc(fillCol, startAngle = -24f, sweepAngle = 32f, useCenter = false, topLeft = Offset(pad, pad), size = arcSize, style = stroke)
                     }
 
                     // Bigger architectural top Date header (Slot 100)
@@ -205,14 +205,14 @@ fun WatchStudioScreen(
                             .padding(top = 24.dp),
                     )
 
-                    // Lower-left & lower-right bezel arc readouts with generous room (Slots 101 & 102)
+                    // Generous unclipped left & right bezel readouts (Slots 101 & 102)
                     Text(
                         text = "98%",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                         color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
                         modifier = Modifier
                             .align(Alignment.CenterStart)
-                            .padding(start = 24.dp, top = 56.dp),
+                            .padding(start = 24.dp, top = 26.dp),
                     )
                     Text(
                         text = "5.8k",
@@ -220,7 +220,7 @@ fun WatchStudioScreen(
                         color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(end = 22.dp, top = 56.dp),
+                            .padding(end = 22.dp, top = 26.dp),
                     )
 
                     // Clean borderless bottom complication (Slot 103)
@@ -230,19 +230,19 @@ fun WatchStudioScreen(
                         color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.88f),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 38.dp),
+                            .padding(bottom = 36.dp),
                     )
 
                     // Sculptural larger Digital (SYNC_TO_DEVICE) vs Ultra-Thin Analog
                     if (clockStyle == WatchClockStyle.DIGITAL) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(bottom = 14.dp),
+                            modifier = Modifier.padding(bottom = 34.dp),
                         ) {
                             Text(
                                 text = "10:09",
                                 color = inkColor,
-                                fontSize = 56.sp,
+                                fontSize = 54.sp,
                                 fontWeight = FontWeight.Light,
                                 fontFamily = FontFamily.SansSerif,
                                 letterSpacing = 0.4.sp,

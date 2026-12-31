@@ -27,8 +27,8 @@ android {
         applicationId = "ca.sonnenwind.dawnward"
         minSdk = 31
         targetSdk = 36
-        versionCode = 50
-        versionName = "2.2.1"
+        versionCode = 51
+        versionName = "2.2.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

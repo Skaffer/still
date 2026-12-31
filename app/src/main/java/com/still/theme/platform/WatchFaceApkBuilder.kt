@@ -291,7 +291,7 @@ object WatchFaceApkBuilder {
         val cx = WATCH_SIZE / 2f
         val cy = WATCH_SIZE / 2f
 
-        // Lowered bezel-hugging battery & steps arcs (matching WFF v2 220..272 & 88..140)
+        // Centered bezel-hugging battery & steps arcs (matching WFF v2 244..294 & 66..116)
         val arcRect = RectF(13f, 13f, WATCH_SIZE - 13f, WATCH_SIZE - 13f)
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -305,10 +305,10 @@ object WatchFaceApkBuilder {
             strokeCap = Paint.Cap.ROUND
             color = accentArgb
         }
-        canvas.drawArc(arcRect, 130f, 52f, false, trackPaint)
-        canvas.drawArc(arcRect, 130f, 44f, false, fillPaint)
-        canvas.drawArc(arcRect, -2f, 52f, false, trackPaint)
-        canvas.drawArc(arcRect, -2f, 34f, false, fillPaint)
+        canvas.drawArc(arcRect, 154f, 50f, false, trackPaint)
+        canvas.drawArc(arcRect, 154f, 42f, false, fillPaint)
+        canvas.drawArc(arcRect, -24f, 50f, false, trackPaint)
+        canvas.drawArc(arcRect, -24f, 32f, false, fillPaint)
 
         // Top date label
         val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -322,11 +322,11 @@ object WatchFaceApkBuilder {
         if (clockStyle == WatchClockStyle.DIGITAL) {
             val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = inkArgb
-                textSize = 106f
+                textSize = 102f
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             }
-            canvas.drawText("10:09", cx, 224f, timePaint)
+            canvas.drawText("10:09", cx, 200f, timePaint)
             if (showSeconds) {
                 val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = accentArgb
@@ -334,7 +334,7 @@ object WatchFaceApkBuilder {
                     textAlign = Paint.Align.CENTER
                     typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
                 }
-                canvas.drawText("32", cx, 286f, secPaint)
+                canvas.drawText("32", cx, 256f, secPaint)
             }
         } else {
             val handPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
