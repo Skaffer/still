@@ -1,6 +1,7 @@
 package com.still.theme.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.NightsStay
@@ -49,6 +52,7 @@ import com.still.theme.ui.components.HairlineDivider
 import com.still.theme.ui.screens.AmbientFocusDialog
 import com.still.theme.ui.screens.HapticsStudioScreen
 import com.still.theme.ui.screens.PacksScreen
+import com.still.theme.ui.screens.SaveThemeSheet
 import com.still.theme.ui.screens.SettingsSheet
 import com.still.theme.ui.screens.SoundStudioScreen
 import com.still.theme.ui.screens.WallpaperStudioScreen
@@ -70,6 +74,10 @@ fun StillApp(
     val appRules by viewModel.appHapticRules.collectAsState()
     val isBusy by viewModel.isBusy.collectAsState()
     val showSettings by viewModel.showSettingsSheet.collectAsState()
+    val showSaveSheet by viewModel.showSaveThemeSheet.collectAsState()
+    val editingSlot by viewModel.editingSlot.collectAsState()
+    val hasUnsavedChanges by viewModel.hasUnsavedChanges.collectAsState()
+    val isLiveWallpaperActive by viewModel.isLiveWallpaperActive.collectAsState()
     val hasUpdate by viewModel.hasAvailableUpdate.collectAsState()
     val pendingWrite by viewModel.pendingWriteSettings.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -121,7 +129,41 @@ fun StillApp(
                             color = c.ink,
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        if (selectedTab != StudioTab.TODAY) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(if (hasUnsavedChanges) c.ink else c.surfaceElevated)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (hasUnsavedChanges) c.ink else c.hairline,
+                                        shape = RoundedCornerShape(100.dp),
+                                    )
+                                    .clickable { viewModel.setShowSaveThemeSheet(true) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (hasUnsavedChanges) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(c.positive)
+                                    )
+                                }
+                                Text(
+                                    text = "SAVE",
+                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                                    color = if (hasUnsavedChanges) c.canvas else c.inkMuted,
+                                )
+                            }
+                            Spacer(modifier = Modifier.size(4.dp))
+                        }
                         IconButton(onClick = { showAmbient = true }) {
                             Icon(
                                 imageVector = Icons.Outlined.NightsStay,
@@ -151,6 +193,32 @@ fun StillApp(
                     }
                 }
                 HairlineDivider()
+                val slot = editingSlot
+                if (slot != null && selectedTab != StudioTab.TODAY) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(c.surfaceElevated)
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Editing ${slot.displayName} · ${settings.circadianConfig.timeRangeLabel(slot)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.inkMuted,
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Detach slot",
+                            tint = c.inkSubtle,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { viewModel.clearEditingSlot() },
+                        )
+                    }
+                    HairlineDivider()
+                }
             }
         },
         bottomBar = {
@@ -231,6 +299,22 @@ fun StillApp(
                 )
             }
         }
+    }
+
+    if (showSaveSheet) {
+        val existingSaved = savedPacks.firstOrNull { it.id == activePack.id }
+        SaveThemeSheet(
+            activePack = activePack,
+            existingSaved = existingSaved,
+            circadianConfig = settings.circadianConfig,
+            editingSlot = editingSlot,
+            dayPhase = settings.dayPhase,
+            isLiveWallpaperActive = isLiveWallpaperActive,
+            onDismiss = { viewModel.setShowSaveThemeSheet(false) },
+            onSave = { name, saveAsNew, assignedSlots, applyNow ->
+                viewModel.saveTheme(name, saveAsNew, assignedSlots, applyNow)
+            },
+        )
     }
 
     if (showSettings) {

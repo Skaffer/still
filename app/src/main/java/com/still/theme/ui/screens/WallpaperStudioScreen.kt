@@ -207,7 +207,7 @@ fun WallpaperStudioScreen(
                     loading = isBusy,
                 )
                 MonochromeButton(
-                    text = if (isLiveActive) "Save Live Snapshot" else "Set Live",
+                    text = if (isLiveActive) "Update Live" else "Set Live",
                     onClick = { viewModel.applyLiveWallpaper() },
                     modifier = Modifier.fillMaxWidth().height(40.dp),
                     outlined = true,

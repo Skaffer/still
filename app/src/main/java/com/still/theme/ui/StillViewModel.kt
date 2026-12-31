@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -117,6 +118,12 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     private val _showSettingsSheet = MutableStateFlow(false)
     val showSettingsSheet: StateFlow<Boolean> = _showSettingsSheet.asStateFlow()
 
+    private val _showSaveThemeSheet = MutableStateFlow(false)
+    val showSaveThemeSheet: StateFlow<Boolean> = _showSaveThemeSheet.asStateFlow()
+
+    private val _editingSlot = MutableStateFlow<com.still.theme.launcher.CircadianSlot?>(null)
+    val editingSlot: StateFlow<com.still.theme.launcher.CircadianSlot?> = _editingSlot.asStateFlow()
+
     private val _pendingWriteSettings = MutableStateFlow<PendingWriteSettings?>(null)
     val pendingWriteSettings: StateFlow<PendingWriteSettings?> = _pendingWriteSettings.asStateFlow()
 
@@ -156,6 +163,15 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     val hasAvailableUpdate: StateFlow<Boolean> = _updateCheckState
         .map { it is UpdateCheckResult.Available }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val hasUnsavedChanges: StateFlow<Boolean> = combine(_activePack, savedPacks) { active, saved ->
+        val match = saved.firstOrNull { it.id == active.id } ?: return@combine true
+        match.wallpaper != active.wallpaper ||
+            match.notification != active.notification ||
+            match.ringtone != active.ringtone ||
+            match.alarm != active.alarm ||
+            match.haptic != active.haptic
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private var synthJob: Job? = null
 
@@ -238,19 +254,29 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         _pendingWriteSettings.value = null
     }
 
+    fun setShowSaveThemeSheet(show: Boolean) {
+        _showSaveThemeSheet.value = show
+    }
+
+    fun clearEditingSlot() {
+        _editingSlot.value = null
+    }
+
     // --- Cohesive Packs ---
     fun generateNewCohesivePack() {
         val nextSeed = Random.nextInt(100, 99999)
         _activePack.value = CohesiveThemeGenerator.generatePack(seed = nextSeed)
+        _editingSlot.value = null
         soundPlayer.stop()
         resynthesizeActiveSound()
         schedulePersistActivePack(syncLiveIfActive = true)
         _canRevertWallpaper.value = lastSavedWallpaper != null && _activePack.value.wallpaper != lastSavedWallpaper
-        _messages.tryEmit("Generated ${_activePack.value.name}")
+        _messages.tryEmit("New draft: ${_activePack.value.name}")
     }
 
-    fun loadPack(pack: ThemePack) {
+    fun loadPack(pack: ThemePack, preserveEditingSlot: Boolean = false) {
         _activePack.value = pack
+        if (!preserveEditingSlot) _editingSlot.value = null
         soundPlayer.stop()
         resynthesizeActiveSound()
         schedulePersistActivePack(syncLiveIfActive = true)
@@ -258,11 +284,70 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         _messages.tryEmit("Loaded ${pack.name}")
     }
 
-    fun saveActivePack() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val pack = _activePack.value
-            db.themePackDao().upsert(ThemePackEntity.fromModel(pack))
-            _messages.tryEmit("Saved ${pack.name}")
+    fun saveTheme(
+        name: String,
+        saveAsNew: Boolean,
+        assignedSlots: Set<com.still.theme.launcher.CircadianSlot>,
+        applyWallpaperNow: Boolean,
+    ) {
+        viewModelScope.launch {
+            val current = _activePack.value
+            val existing = savedPacks.value.firstOrNull { it.id == current.id }
+            val creatingNew = saveAsNew || existing == null
+            val finalPack = if (creatingNew) {
+                current.copy(
+                    id = "pack_${System.currentTimeMillis()}_${Random.nextInt(10, 99)}",
+                    name = name,
+                    createdAt = System.currentTimeMillis(),
+                )
+            } else {
+                current.copy(
+                    id = existing!!.id,
+                    name = name,
+                    createdAt = existing.createdAt,
+                )
+            }
+
+            withContext(Dispatchers.IO) {
+                db.themePackDao().upsert(ThemePackEntity.fromModel(finalPack))
+            }
+            _activePack.value = finalPack
+            prefs.setActivePack(finalPack)
+
+            var nextCfg = settings.value.circadianConfig
+            if (creatingNew) {
+                for (slot in assignedSlots) {
+                    nextCfg = nextCfg.withPack(slot, finalPack.id)
+                }
+            } else {
+                for (slot in com.still.theme.launcher.CircadianSlot.entries) {
+                    when {
+                        slot in assignedSlots -> nextCfg = nextCfg.withPack(slot, finalPack.id)
+                        nextCfg.packIdFor(slot) == finalPack.id -> nextCfg = nextCfg.withPack(slot, null)
+                    }
+                }
+            }
+            prefs.setCircadianConfig(nextCfg)
+            com.still.theme.launcher.CircadianManager.syncSchedule(context, nextCfg.enabled, nextCfg)
+
+            _showSaveThemeSheet.value = false
+            _editingSlot.value = null
+
+            if (applyWallpaperNow) {
+                if (_isLiveWallpaperActive.value) {
+                    applyLiveWallpaper()
+                } else {
+                    applyStaticWallpaper(WallpaperTarget.BOTH)
+                }
+            }
+
+            val slotSummary = if (assignedSlots.isNotEmpty()) {
+                " → ${assignedSlots.joinToString(", ") { it.displayName }}"
+            } else {
+                ""
+            }
+            val verb = if (creatingNew) "Saved" else "Updated"
+            _messages.tryEmit("$verb \"${finalPack.name}\"$slotSummary")
         }
     }
 
@@ -633,8 +718,13 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun editCircadianSlotPackInTab(pack: ThemePack, targetTab: StudioTab) {
-        loadPack(pack)
+    fun editCircadianSlotPackInTab(
+        pack: ThemePack,
+        targetTab: StudioTab,
+        slot: com.still.theme.launcher.CircadianSlot,
+    ) {
+        _editingSlot.value = slot
+        loadPack(pack, preserveEditingSlot = true)
         selectTab(targetTab)
     }
 

@@ -187,7 +187,7 @@ fun PacksScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 MonochromeButton(
-                    text = "Generate",
+                    text = "New Draft",
                     onClick = { viewModel.generateNewCohesivePack() },
                     modifier = Modifier.weight(1f),
                     outlined = true,
@@ -205,8 +205,8 @@ fun PacksScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 MonochromeButton(
-                    text = "Save",
-                    onClick = { viewModel.saveActivePack() },
+                    text = "Save Theme",
+                    onClick = { viewModel.setShowSaveThemeSheet(true) },
                     modifier = Modifier.weight(1f),
                     outlined = true,
                 )
@@ -349,19 +349,19 @@ fun PacksScreen(
                         ) {
                             StudioJumpChip("Wallpaper", Icons.Outlined.Wallpaper, Modifier.weight(1f)) {
                                 editingSlot = null
-                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.WALLPAPER)
+                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.WALLPAPER, slot)
                             }
                             StudioJumpChip("Sound", Icons.Outlined.GraphicEq, Modifier.weight(1f)) {
                                 editingSlot = null
-                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.SOUND)
+                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.SOUND, slot)
                             }
                             StudioJumpChip("Haptics", Icons.Outlined.Vibration, Modifier.weight(1f)) {
                                 editingSlot = null
-                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.HAPTICS)
+                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.HAPTICS, slot)
                             }
                             StudioJumpChip("Watch", Icons.Outlined.Watch, Modifier.weight(1f)) {
                                 editingSlot = null
-                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.WATCH)
+                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.WATCH, slot)
                             }
                         }
                     }
@@ -405,9 +405,9 @@ fun PacksScreen(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Use active theme", style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                        Text("Use active draft", style = MaterialTheme.typography.bodyMedium, color = c.ink)
                         Text(
-                            text = "${activePack.name} · ${activePack.wallpaper.style.displayName}",
+                            text = "Saves ${activePack.name} & assigns to ${slot.displayName}",
                             style = MaterialTheme.typography.labelSmall,
                             color = c.inkSubtle,
                             maxLines = 1,
