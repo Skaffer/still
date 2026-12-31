@@ -122,7 +122,20 @@ object CircadianManager {
         }
 
         if (syncAudioHaptics) {
-            prefs.setGlobalNotificationHaptic(pack.haptic)
+            val snap = prefs.snapshot.first()
+            val hapticMode = snap.syncedHapticMode
+            val audio = com.still.theme.engine.sound.AcousticSynthEngine.generate(
+                pack.notification,
+                timeWarmthOffset = slot.soundWarmthOffset,
+            )
+            if (hapticMode != com.still.theme.core.model.SyncedHapticMode.OFF) {
+                val syncedSpec = com.still.theme.engine.haptics.HapticPatternSynthesizer.fromAudioOnsets(
+                    onsets = audio.onsets,
+                    intensity = hapticMode.intensity,
+                    crispness = hapticMode.crispness,
+                )
+                prefs.setGlobalNotificationHaptic(syncedSpec)
+            }
             if (Settings.System.canWrite(context)) {
                 runCatching {
                     SoundApplier.generateAndApply(
@@ -130,7 +143,8 @@ object CircadianManager {
                         soundSpec = pack.notification,
                         displayName = "${pack.name} ${slot.displayName} Notification",
                         hapticSpec = pack.haptic,
-                        embedHaptics = true,
+                        embedHaptics = hapticMode != com.still.theme.core.model.SyncedHapticMode.OFF,
+                        syncedHapticMode = hapticMode,
                         timeWarmthOffset = slot.soundWarmthOffset,
                     )
                 }

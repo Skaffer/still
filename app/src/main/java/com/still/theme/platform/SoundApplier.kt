@@ -11,6 +11,7 @@ import android.provider.Settings
 import com.still.theme.core.model.HapticSpec
 import com.still.theme.core.model.SoundMode
 import com.still.theme.core.model.SoundSpec
+import com.still.theme.core.model.SyncedHapticMode
 import com.still.theme.engine.haptics.HapticPatternSynthesizer
 import com.still.theme.engine.sound.AcousticSynthEngine
 import com.still.theme.engine.sound.OggHapticMuxer
@@ -31,13 +32,24 @@ object SoundApplier {
         displayName: String,
         hapticSpec: HapticSpec? = null,
         embedHaptics: Boolean = true,
+        syncedHapticMode: SyncedHapticMode? = null,
         timeWarmthOffset: Float = 0f,
     ): Result<SoundApplyResult> = withContext(Dispatchers.IO) {
         runCatching {
             val audio = AcousticSynthEngine.generate(soundSpec, timeWarmthOffset = timeWarmthOffset)
             val frames = audio.pcmStereo.size / 2
-            val hapticPcm = if (embedHaptics && hapticSpec != null) {
-                val events = HapticPatternSynthesizer.synthesize(hapticSpec)
+            val effectiveHapticSpec = when {
+                syncedHapticMode == SyncedHapticMode.OFF -> null
+                syncedHapticMode != null -> HapticPatternSynthesizer.fromAudioOnsets(
+                    onsets = audio.onsets,
+                    intensity = syncedHapticMode.intensity,
+                    crispness = syncedHapticMode.crispness,
+                )
+                embedHaptics && hapticSpec != null -> hapticSpec
+                else -> null
+            }
+            val hapticPcm = if (effectiveHapticSpec != null) {
+                val events = HapticPatternSynthesizer.synthesize(effectiveHapticSpec)
                 HapticPatternSynthesizer.renderHapticPcmTrack(events, frames, audio.sampleRate)
             } else {
                 null

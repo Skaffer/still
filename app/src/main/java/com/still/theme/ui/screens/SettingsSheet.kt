@@ -14,7 +14,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -237,6 +239,43 @@ fun SettingsSheet(
                 outlined = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            HairlineDivider()
+            Text("VIBRATE-ONLY HAPTICS (OPTIONAL)", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+            val nlsGranted = viewModel.isNotificationListenerGranted()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Notification Listener", style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                    Text(
+                        if (nlsGranted) "Granted · fires synced haptics even on Vibrate"
+                        else "Optional · needed only if you want synced haptics in Vibrate mode",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (nlsGranted) c.positive else c.inkSubtle,
+                    )
+                }
+                Switch(
+                    checked = settings.notificationListenerEnabled && nlsGranted,
+                    onCheckedChange = { viewModel.setNotificationListenerEnabled(it) },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Vibrate-Only Mode Only", style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                    Text("Only fire listener haptics when ringer is set to Vibrate.", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                }
+                Switch(
+                    checked = settings.vibrateOnlyModeOnly,
+                    onCheckedChange = { viewModel.setVibrateOnlyModeOnly(it) },
+                )
+            }
 
             HairlineDivider()
             Text("PRIVACY", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)

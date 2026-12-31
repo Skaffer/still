@@ -20,6 +20,7 @@ import com.still.theme.core.model.MinimalPalettes
 import com.still.theme.core.model.RefreshSchedule
 import com.still.theme.core.model.SoundMode
 import com.still.theme.core.model.SoundSpec
+import com.still.theme.core.model.SyncedHapticMode
 import com.still.theme.core.model.ThemePack
 import com.still.theme.core.model.WallpaperSpec
 import com.still.theme.core.model.WallpaperTarget
@@ -74,7 +75,6 @@ enum class StudioTab(val label: String) {
     TODAY("Today"),
     WALLPAPER("Wallpaper"),
     SOUND("Sound"),
-    HAPTICS("Haptics"),
     WATCH("Watch"),
 }
 
@@ -104,6 +104,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     val canRevertWallpaper: StateFlow<Boolean> = _canRevertWallpaper.asStateFlow()
 
     private var lastSavedWallpaper: WallpaperSpec? = null
+    private var standalonePackSnapshot: ThemePack? = null
     private var persistPackJob: Job? = null
 
     private val _activeSoundMode = MutableStateFlow(SoundMode.NOTIFICATION)
@@ -202,7 +203,11 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             lastSavedWallpaper = snap.lastSavedWallpaper ?: restoredPack.wallpaper
             _canRevertWallpaper.value = false
 
-            val mappedTabName = if (snap.lastTabName == "PACKS") "TODAY" else snap.lastTabName
+            val mappedTabName = when (snap.lastTabName) {
+                "PACKS" -> "TODAY"
+                "HAPTICS" -> "SOUND"
+                else -> snap.lastTabName
+            }
             StudioTab.entries.firstOrNull { it.name == mappedTabName }?.let { tab ->
                 _selectedTab.value = tab
             }
@@ -222,6 +227,8 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun schedulePersistActivePack(syncLiveIfActive: Boolean = false) {
+        // Never overwrite standalone persisted draft or live wallpaper while editing a Today slot
+        if (_editingSlot.value != null) return
         persistPackJob?.cancel()
         persistPackJob = viewModelScope.launch(Dispatchers.IO) {
             delay(110L)
@@ -243,7 +250,9 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         _selectedTab.value = tab
         if (tab == StudioTab.WALLPAPER) refreshLiveWallpaperActiveStatus()
         if (tab == StudioTab.WATCH) refreshWatchConnection()
-        viewModelScope.launch { prefs.setLastTab(tab.name) }
+        if (_editingSlot.value == null) {
+            viewModelScope.launch { prefs.setLastTab(tab.name) }
+        }
     }
 
     fun setShowSettingsSheet(show: Boolean) {
@@ -615,12 +624,25 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         schedulePersistActivePack(syncLiveIfActive = false)
     }
 
+    private fun playSyncedPreviewHapticIfEnabled(audio: GeneratedAudio) {
+        if (_activeSoundMode.value != SoundMode.NOTIFICATION) return
+        val mode = settings.value.syncedHapticMode
+        if (mode == SyncedHapticMode.OFF) return
+        val spec = HapticPatternSynthesizer.fromAudioOnsets(
+            onsets = audio.onsets,
+            intensity = mode.intensity,
+            crispness = mode.crispness,
+        )
+        hapticPlayer.play(spec)
+    }
+
     fun previewActiveSound() {
         viewModelScope.launch {
             val audio = withContext(Dispatchers.Default) {
                 AcousticSynthEngine.generate(activeSoundSpec()).also { _generatedAudio.value = it }
             }
             soundPlayer.play(audio, loop = false)
+            playSyncedPreviewHapticIfEnabled(audio)
         }
     }
 
@@ -633,6 +655,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             if (autoPlay) {
                 withContext(Dispatchers.Main) {
                     soundPlayer.play(audio, loop = false)
+                    playSyncedPreviewHapticIfEnabled(audio)
                 }
             }
         }
@@ -641,6 +664,7 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleSoundPlayback() {
         if (soundPlayer.isPlaying.value) {
             soundPlayer.stop()
+            hapticPlayer.cancel()
             return
         }
         viewModelScope.launch {
@@ -649,11 +673,33 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             }
             val shouldLoop = _activeSoundMode.value != SoundMode.NOTIFICATION
             soundPlayer.play(audio, loop = shouldLoop)
+            playSyncedPreviewHapticIfEnabled(audio)
         }
     }
 
     fun setEmbedHaptics(enabled: Boolean) {
         viewModelScope.launch { prefs.setEmbedHapticsInAudio(enabled) }
+    }
+
+    fun setSyncedHapticMode(mode: SyncedHapticMode) {
+        viewModelScope.launch {
+            prefs.setSyncedHapticMode(mode)
+            if (mode != SyncedHapticMode.OFF) {
+                val audio = _generatedAudio.value ?: withContext(Dispatchers.Default) {
+                    AcousticSynthEngine.generate(_activePack.value.notification)
+                }
+                val synced = HapticPatternSynthesizer.fromAudioOnsets(
+                    onsets = audio.onsets,
+                    intensity = mode.intensity,
+                    crispness = mode.crispness,
+                )
+                _activePack.update { it.copy(haptic = synced) }
+                prefs.setGlobalNotificationHaptic(synced)
+                hapticPlayer.play(synced)
+            } else {
+                hapticPlayer.cancel()
+            }
+        }
     }
 
     fun assignCurrentSound() {
@@ -662,17 +708,30 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
             val spec = activeSoundSpec()
             val pack = _activePack.value
             val snap = settings.value
+            val hapticMode = snap.syncedHapticMode
             val title = "${pack.name} ${spec.mode.displayName}"
             SoundApplier.generateAndApply(
                 context = context,
                 soundSpec = spec,
                 displayName = title,
                 hapticSpec = pack.haptic,
-                embedHaptics = snap.embedHapticsInAudio,
+                embedHaptics = hapticMode != SyncedHapticMode.OFF,
+                syncedHapticMode = hapticMode,
             ).onSuccess { res ->
+                if (hapticMode != SyncedHapticMode.OFF) {
+                    val audio = _generatedAudio.value ?: withContext(Dispatchers.Default) {
+                        AcousticSynthEngine.generate(spec)
+                    }
+                    val synced = HapticPatternSynthesizer.fromAudioOnsets(
+                        onsets = audio.onsets,
+                        intensity = hapticMode.intensity,
+                        crispness = hapticMode.crispness,
+                    )
+                    prefs.setGlobalNotificationHaptic(synced)
+                }
                 when (res) {
                     is SoundApplyResult.Applied -> {
-                        val hTag = if (res.embeddedHaptics) " + synced haptics" else ""
+                        val hTag = if (res.embeddedHaptics) " + ${hapticMode.displayName.lowercase()} haptics" else ""
                         _messages.tryEmit("Set ${spec.mode.displayName} (${res.formatExt.uppercase()}$hTag)")
                     }
                     is SoundApplyResult.NeedsWriteSettingsPermission -> {
@@ -718,14 +777,89 @@ class StillViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun startEditingSlot(
+        slot: com.still.theme.launcher.CircadianSlot,
+        targetTab: StudioTab = StudioTab.WALLPAPER,
+    ) {
+        if (_editingSlot.value == null) {
+            standalonePackSnapshot = _activePack.value
+        }
+        val assignedId = settings.value.circadianConfig.packIdFor(slot)
+        val existing = assignedId?.let { id -> savedPacks.value.firstOrNull { it.id == id } }
+        val draft = existing ?: _activePack.value.copy(
+            id = "slot_${slot.name.lowercase()}_${System.currentTimeMillis()}",
+            name = "${slot.displayName} · ${_activePack.value.wallpaper.style.displayName}",
+            createdAt = System.currentTimeMillis(),
+        )
+        _editingSlot.value = slot
+        _activePack.value = draft
+        soundPlayer.stop()
+        resynthesizeActiveSound(autoPlay = false)
+        selectTab(if (targetTab == StudioTab.TODAY) StudioTab.WALLPAPER else targetTab)
+    }
+
+    fun commitSlotEdit() {
+        val slot = _editingSlot.value ?: return
+        viewModelScope.launch {
+            val edited = _activePack.value
+            withContext(Dispatchers.IO) {
+                db.themePackDao().upsert(ThemePackEntity.fromModel(edited))
+            }
+            val nextCfg = settings.value.circadianConfig.withPack(slot, edited.id)
+            prefs.setCircadianConfig(nextCfg)
+            com.still.theme.launcher.CircadianManager.syncSchedule(context, nextCfg.enabled, nextCfg)
+
+            val isActiveNow = nextCfg.enabled &&
+                com.still.theme.launcher.CircadianManager.resolveActiveSlot(
+                    com.still.theme.launcher.CircadianManager.currentHourOfDay(),
+                    com.still.theme.launcher.CircadianManager.isDndActive(context),
+                    nextCfg,
+                ) == slot
+
+            val priorStandalone = standalonePackSnapshot
+            _editingSlot.value = null
+            standalonePackSnapshot = null
+
+            if (isActiveNow) {
+                com.still.theme.launcher.CircadianManager.applyIfNeeded(context, force = true, overrideSlot = slot)
+                _activePack.value = edited
+            } else if (priorStandalone != null) {
+                _activePack.value = priorStandalone
+            }
+            soundPlayer.stop()
+            resynthesizeActiveSound(autoPlay = false)
+            selectTab(StudioTab.TODAY)
+            _messages.tryEmit("Saved ${slot.displayName} theme")
+        }
+    }
+
+    fun cancelSlotEdit() {
+        if (_editingSlot.value == null) return
+        val priorStandalone = standalonePackSnapshot
+        _editingSlot.value = null
+        standalonePackSnapshot = null
+        if (priorStandalone != null) {
+            _activePack.value = priorStandalone
+        }
+        soundPlayer.stop()
+        hapticPlayer.cancel()
+        resynthesizeActiveSound(autoPlay = false)
+        selectTab(StudioTab.TODAY)
+    }
+
     fun editCircadianSlotPackInTab(
         pack: ThemePack,
         targetTab: StudioTab,
         slot: com.still.theme.launcher.CircadianSlot,
     ) {
+        if (_editingSlot.value == null) {
+            standalonePackSnapshot = _activePack.value
+        }
         _editingSlot.value = slot
-        loadPack(pack, preserveEditingSlot = true)
-        selectTab(targetTab)
+        _activePack.value = pack
+        soundPlayer.stop()
+        resynthesizeActiveSound(autoPlay = false)
+        selectTab(if (targetTab == StudioTab.TODAY) StudioTab.WALLPAPER else targetTab)
     }
 
     fun previewCircadianSlot(slot: com.still.theme.launcher.CircadianSlot) {

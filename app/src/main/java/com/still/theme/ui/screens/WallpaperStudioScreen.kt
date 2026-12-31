@@ -1,5 +1,10 @@
 package com.still.theme.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -67,6 +74,7 @@ fun WallpaperStudioScreen(
     spec: WallpaperSpec,
     refreshSchedule: RefreshSchedule,
     dayPhase: Float,
+    editingSlotLabel: String? = null,
     isBusy: Boolean,
 ) {
     val c = StillThemeDefaults.colors
@@ -74,8 +82,10 @@ fun WallpaperStudioScreen(
     val phoneAspectRatio = (dm.widthPixels.toFloat() / dm.heightPixels.coerceAtLeast(1).toFloat()).coerceIn(0.38f, 0.7f)
     var showTargetSheet by remember { mutableStateOf(false) }
     var showFullscreenPreview by remember { mutableStateOf(false) }
+    var fineTuneExpanded by remember { mutableStateOf(false) }
     val isLiveActive by viewModel.isLiveWallpaperActive.collectAsState()
     val canRevert by viewModel.canRevertWallpaper.collectAsState()
+    val isEditingSlot = editingSlotLabel != null
 
     val effectivePhase = StillLiveWallpaperService.computeEffectiveDayPhase(refreshSchedule, dayPhase)
     val swatches = remember(spec.paletteId, spec.accentShift, effectivePhase) {
@@ -200,18 +210,26 @@ fun WallpaperStudioScreen(
                     }
                 }
 
-                MonochromeButton(
-                    text = "Set Static",
-                    onClick = { showTargetSheet = true },
-                    modifier = Modifier.fillMaxWidth().height(40.dp),
-                    loading = isBusy,
-                )
-                MonochromeButton(
-                    text = if (isLiveActive) "Update Live" else "Set Live",
-                    onClick = { viewModel.applyLiveWallpaper() },
-                    modifier = Modifier.fillMaxWidth().height(40.dp),
-                    outlined = true,
-                )
+                if (isEditingSlot) {
+                    Text(
+                        text = "Editing $editingSlotLabel theme. Tap DONE above to save to your schedule.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.inkMuted,
+                    )
+                } else {
+                    MonochromeButton(
+                        text = "Set Static",
+                        onClick = { showTargetSheet = true },
+                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                        loading = isBusy,
+                    )
+                    MonochromeButton(
+                        text = if (isLiveActive) "Update Live" else "Set Live",
+                        onClick = { viewModel.applyLiveWallpaper() },
+                        modifier = Modifier.fillMaxWidth().height(40.dp),
+                        outlined = true,
+                    )
+                }
             }
         }
 
@@ -297,96 +315,129 @@ fun WallpaperStudioScreen(
 
             item {
                 HairlineDivider()
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(c.surface)
+                        .border(1.dp, c.hairline, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("POSITION", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
-                    if (spec.offsetX != 0f || spec.offsetY != 0f) {
-                        Text(
-                            text = "CENTER",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.inkMuted,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
-                                .clickable {
-                                    viewModel.updateWallpaper { it.copy(offsetX = 0f, offsetY = 0f) }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { fineTuneExpanded = !fineTuneExpanded },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("FINE TUNE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                            Text(
+                                text = "Position, tilt parallax, touch reaction & daylight",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.inkMuted,
+                            )
+                        }
+                        Icon(
+                            imageVector = if (fineTuneExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (fineTuneExpanded) "Collapse Fine Tune" else "Expand Fine Tune",
+                            tint = c.inkSubtle,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TactileSlider(
-                        label = "Horizontal",
-                        value = spec.offsetX,
-                        valueRange = -1f..1f,
-                        readoutText = "${(spec.offsetX * 100).toInt()}",
-                        onValueChange = { v -> viewModel.updateWallpaper { it.copy(offsetX = v) } },
-                    )
-                    TactileSlider(
-                        label = "Vertical",
-                        value = spec.offsetY,
-                        valueRange = -1f..1f,
-                        readoutText = "${(spec.offsetY * 100).toInt()}",
-                        onValueChange = { v -> viewModel.updateWallpaper { it.copy(offsetY = v) } },
-                    )
-                }
-            }
 
-            item {
-                HairlineDivider()
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Tilt Parallax", style = MaterialTheme.typography.titleMedium, color = c.ink)
-                        Text(
-                            "Subtle live drift on device tilt (pauses in Battery Saver).",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = c.inkMuted,
-                        )
+                    AnimatedVisibility(
+                        visible = fineTuneExpanded,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HairlineDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("POSITION", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                                if (spec.offsetX != 0f || spec.offsetY != 0f) {
+                                    Text(
+                                        text = "CENTER",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.inkMuted,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                                            .clickable {
+                                                viewModel.updateWallpaper { it.copy(offsetX = 0f, offsetY = 0f) }
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                            TactileSlider(
+                                label = "Horizontal",
+                                value = spec.offsetX,
+                                valueRange = -1f..1f,
+                                readoutText = "${(spec.offsetX * 100).toInt()}",
+                                onValueChange = { v -> viewModel.updateWallpaper { it.copy(offsetX = v) } },
+                            )
+                            TactileSlider(
+                                label = "Vertical",
+                                value = spec.offsetY,
+                                valueRange = -1f..1f,
+                                readoutText = "${(spec.offsetY * 100).toInt()}",
+                                onValueChange = { v -> viewModel.updateWallpaper { it.copy(offsetY = v) } },
+                            )
+                            HairlineDivider()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Tilt Parallax", style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                                    Text(
+                                        "Subtle live drift on device tilt.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.inkSubtle,
+                                    )
+                                }
+                                Switch(
+                                    checked = spec.tiltParallax,
+                                    onCheckedChange = { on -> viewModel.updateWallpaper { it.copy(tiltParallax = on) } },
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Touch Reaction", style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                                    Text(
+                                        "Style-specific pulse when tapping empty space.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = c.inkSubtle,
+                                    )
+                                }
+                                Switch(
+                                    checked = spec.touchRipples,
+                                    onCheckedChange = { on -> viewModel.updateWallpaper { it.copy(touchRipples = on) } },
+                                )
+                            }
+                            HairlineDivider()
+                            Text("DAYLIGHT SHIFT", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
+                            MinimalPillSelector(
+                                items = RefreshSchedule.entries,
+                                selected = refreshSchedule,
+                                label = { it.displayName },
+                                onSelect = { viewModel.setRefreshSchedule(it) },
+                            )
+                        }
                     }
-                    Switch(
-                        checked = spec.tiltParallax,
-                        onCheckedChange = { on -> viewModel.updateWallpaper { it.copy(tiltParallax = on) } },
-                    )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Touch Reaction", style = MaterialTheme.typography.titleMedium, color = c.ink)
-                        Text(
-                            "Subtle style-specific pulse when tapping empty space or preview.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = c.inkMuted,
-                        )
-                    }
-                    Switch(
-                        checked = spec.touchRipples,
-                        onCheckedChange = { on -> viewModel.updateWallpaper { it.copy(touchRipples = on) } },
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text("AUTO-REFRESH SCHEDULE", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
-                Spacer(modifier = Modifier.height(8.dp))
-                MinimalPillSelector(
-                    items = RefreshSchedule.entries,
-                    selected = refreshSchedule,
-                    label = { it.displayName },
-                    onSelect = { viewModel.setRefreshSchedule(it) },
-                )
             }
 
             item { Spacer(modifier = Modifier.height(24.dp)) }

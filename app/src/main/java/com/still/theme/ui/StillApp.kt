@@ -1,5 +1,6 @@
 package com.still.theme.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,12 +18,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.NightsStay
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.AlertDialog
@@ -50,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.still.theme.ui.components.HairlineDivider
 import com.still.theme.ui.screens.AmbientFocusDialog
-import com.still.theme.ui.screens.HapticsStudioScreen
 import com.still.theme.ui.screens.PacksScreen
 import com.still.theme.ui.screens.SaveThemeSheet
 import com.still.theme.ui.screens.SettingsSheet
@@ -71,7 +69,6 @@ fun StillApp(
     val settings by viewModel.settings.collectAsState()
     val activeSoundMode by viewModel.activeSoundMode.collectAsState()
     val generatedAudio by viewModel.generatedAudio.collectAsState()
-    val appRules by viewModel.appHapticRules.collectAsState()
     val isBusy by viewModel.isBusy.collectAsState()
     val showSettings by viewModel.showSettingsSheet.collectAsState()
     val showSaveSheet by viewModel.showSaveThemeSheet.collectAsState()
@@ -82,6 +79,12 @@ fun StillApp(
     val pendingWrite by viewModel.pendingWriteSettings.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showAmbient by remember { mutableStateOf(false) }
+
+    val inSlotEditMode = editingSlot != null
+
+    BackHandler(enabled = inSlotEditMode) {
+        viewModel.cancelSlotEdit()
+    }
 
     LaunchedEffect(openAmbientSignal) {
         if (openAmbientSignal > 0) showAmbient = true
@@ -97,128 +100,169 @@ fun StillApp(
         containerColor = c.canvas,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
+            val slot = editingSlot
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(if (slot != null) c.surfaceElevated else c.canvas)
                     .statusBarsPadding()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                if (slot != null) {
+                    // Unmistakable Today Slot Edit Mode bar
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(c.ink)
-                        )
-                        Text(
-                            text = "DAWNWARD",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 3.2.sp,
-                                fontSize = 15.sp,
-                            ),
-                            color = c.ink,
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        if (selectedTab != StudioTab.TODAY) {
-                            Row(
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(c.positive)
+                            )
+                            Column {
+                                Text(
+                                    text = "EDITING ${slot.displayName.uppercase()}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        letterSpacing = 1.8.sp,
+                                    ),
+                                    color = c.ink,
+                                )
+                                Text(
+                                    text = settings.circadianConfig.timeRangeLabel(slot),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.inkMuted,
+                                )
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "CANCEL",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                                color = c.inkMuted,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(100.dp))
-                                    .background(if (hasUnsavedChanges) c.ink else c.surfaceElevated)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (hasUnsavedChanges) c.ink else c.hairline,
-                                        shape = RoundedCornerShape(100.dp),
+                                    .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                                    .clickable { viewModel.cancelSlotEdit() }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                            Text(
+                                text = "DONE",
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                                color = c.canvas,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(c.ink)
+                                    .clickable { viewModel.commitSlotEdit() }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                } else {
+                    // Clean Standalone Top Bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(c.ink)
+                            )
+                            Text(
+                                text = "DAWNWARD",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 3.2.sp,
+                                    fontSize = 15.sp,
+                                ),
+                                color = c.ink,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            if (selectedTab != StudioTab.TODAY) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .background(if (hasUnsavedChanges) c.ink else c.surfaceElevated)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (hasUnsavedChanges) c.ink else c.hairline,
+                                            shape = RoundedCornerShape(100.dp),
+                                        )
+                                        .clickable { viewModel.setShowSaveThemeSheet(true) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (hasUnsavedChanges) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(c.positive)
+                                        )
+                                    }
+                                    Text(
+                                        text = "SAVE",
+                                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                                        color = if (hasUnsavedChanges) c.canvas else c.inkMuted,
                                     )
-                                    .clickable { viewModel.setShowSaveThemeSheet(true) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                if (hasUnsavedChanges) {
+                                }
+                                Spacer(modifier = Modifier.size(4.dp))
+                            }
+                            IconButton(onClick = { showAmbient = true }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.NightsStay,
+                                    contentDescription = "Ambient & Focus Mode",
+                                    tint = c.ink,
+                                )
+                            }
+                            Box {
+                                IconButton(onClick = { viewModel.setShowSettingsSheet(true) }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Settings,
+                                        contentDescription = "Settings & Updates",
+                                        tint = c.ink,
+                                    )
+                                }
+                                if (hasUpdate) {
                                     Box(
                                         modifier = Modifier
-                                            .size(6.dp)
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 10.dp, end = 10.dp)
+                                            .size(8.dp)
                                             .clip(CircleShape)
                                             .background(c.positive)
                                     )
                                 }
-                                Text(
-                                    text = "SAVE",
-                                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
-                                    color = if (hasUnsavedChanges) c.canvas else c.inkMuted,
-                                )
-                            }
-                            Spacer(modifier = Modifier.size(4.dp))
-                        }
-                        IconButton(onClick = { showAmbient = true }) {
-                            Icon(
-                                imageVector = Icons.Outlined.NightsStay,
-                                contentDescription = "Ambient & Focus Mode",
-                                tint = c.ink,
-                            )
-                        }
-                        Box {
-                            IconButton(onClick = { viewModel.setShowSettingsSheet(true) }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Settings,
-                                    contentDescription = "Settings & Updates",
-                                    tint = c.ink,
-                                )
-                            }
-                            if (hasUpdate) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(top = 10.dp, end = 10.dp)
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(c.positive)
-                                )
                             }
                         }
                     }
                 }
                 HairlineDivider()
-                val slot = editingSlot
-                if (slot != null && selectedTab != StudioTab.TODAY) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(c.surfaceElevated)
-                            .padding(horizontal = 20.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Editing ${slot.displayName} · ${settings.circadianConfig.timeRangeLabel(slot)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.inkMuted,
-                        )
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "Detach slot",
-                            tint = c.inkSubtle,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable { viewModel.clearEditingSlot() },
-                        )
-                    }
-                    HairlineDivider()
-                }
             }
         },
         bottomBar = {
@@ -235,17 +279,16 @@ fun StillApp(
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    BottomTabItem(StudioTab.TODAY, Icons.Outlined.Schedule, selectedTab == StudioTab.TODAY) {
-                        viewModel.selectTab(StudioTab.TODAY)
+                    if (!inSlotEditMode) {
+                        BottomTabItem(StudioTab.TODAY, Icons.Outlined.Schedule, selectedTab == StudioTab.TODAY) {
+                            viewModel.selectTab(StudioTab.TODAY)
+                        }
                     }
                     BottomTabItem(StudioTab.WALLPAPER, Icons.Outlined.Wallpaper, selectedTab == StudioTab.WALLPAPER) {
                         viewModel.selectTab(StudioTab.WALLPAPER)
                     }
                     BottomTabItem(StudioTab.SOUND, Icons.Outlined.GraphicEq, selectedTab == StudioTab.SOUND) {
                         viewModel.selectTab(StudioTab.SOUND)
-                    }
-                    BottomTabItem(StudioTab.HAPTICS, Icons.Outlined.Vibration, selectedTab == StudioTab.HAPTICS) {
-                        viewModel.selectTab(StudioTab.HAPTICS)
                     }
                     BottomTabItem(StudioTab.WATCH, Icons.Outlined.Watch, selectedTab == StudioTab.WATCH) {
                         viewModel.selectTab(StudioTab.WATCH)
@@ -272,7 +315,8 @@ fun StillApp(
                     viewModel = viewModel,
                     spec = activePack.wallpaper,
                     refreshSchedule = settings.refreshSchedule,
-                    dayPhase = settings.dayPhase,
+                    dayPhase = editingSlot?.previewDayPhase ?: settings.dayPhase,
+                    editingSlotLabel = editingSlot?.displayName,
                     isBusy = isBusy,
                 )
                 StudioTab.SOUND -> SoundStudioScreen(
@@ -281,20 +325,15 @@ fun StillApp(
                     spec = viewModel.activeSoundSpec(),
                     activeWallpaperStyle = activePack.wallpaper.style,
                     generatedAudio = generatedAudio,
-                    embedHaptics = settings.embedHapticsInAudio,
+                    syncedHapticMode = settings.syncedHapticMode,
+                    editingSlotLabel = editingSlot?.displayName,
                     isBusy = isBusy,
-                )
-                StudioTab.HAPTICS -> HapticsStudioScreen(
-                    viewModel = viewModel,
-                    spec = activePack.haptic,
-                    nlsEnabled = settings.notificationListenerEnabled,
-                    vibrateOnlyMode = settings.vibrateOnlyModeOnly,
-                    appRules = appRules,
                 )
                 StudioTab.WATCH -> WatchStudioScreen(
                     viewModel = viewModel,
                     wallpaperSpec = activePack.wallpaper,
-                    dayPhase = settings.dayPhase,
+                    dayPhase = editingSlot?.previewDayPhase ?: settings.dayPhase,
+                    editingSlotLabel = editingSlot?.displayName,
                     isBusy = isBusy,
                 )
             }
@@ -373,7 +412,7 @@ private fun BottomTabItem(
     Column(
         modifier = Modifier
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {

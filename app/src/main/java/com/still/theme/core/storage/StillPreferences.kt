@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.still.theme.BuildConfig
 import com.still.theme.core.model.HapticSpec
 import com.still.theme.core.model.RefreshSchedule
+import com.still.theme.core.model.SyncedHapticMode
 import com.still.theme.core.model.ThemePack
 import com.still.theme.core.model.WallpaperSpec
 import com.still.theme.core.model.WatchClockStyle
@@ -33,6 +34,7 @@ data class StillSettingsSnapshot(
     val refreshSchedule: RefreshSchedule = RefreshSchedule.OFF,
     val dayPhase: Float = 0.5f,
     val embedHapticsInAudio: Boolean = true,
+    val syncedHapticMode: SyncedHapticMode = SyncedHapticMode.SOFT,
     val notificationListenerEnabled: Boolean = false,
     val vibrateOnlyModeOnly: Boolean = false,
     val globalNotificationHaptic: HapticSpec = HapticSpec(),
@@ -83,6 +85,7 @@ class StillPreferences(private val context: Context) {
         val REFRESH_SCHEDULE = stringPreferencesKey("refresh_schedule")
         val DAY_PHASE = floatPreferencesKey("day_phase")
         val EMBED_HAPTICS = booleanPreferencesKey("embed_haptics")
+        val SYNCED_HAPTIC_MODE = stringPreferencesKey("synced_haptic_mode")
         val NLS_ENABLED = booleanPreferencesKey("nls_enabled")
         val VIBRATE_ONLY_MODE_ONLY = booleanPreferencesKey("vibrate_only_mode_only")
         val GLOBAL_NOTIF_HAPTIC = stringPreferencesKey("global_notif_haptic")
@@ -167,6 +170,11 @@ class StillPreferences(private val context: Context) {
             WatchClockStyle.entries.firstOrNull { it.name == name }
         } ?: WatchClockStyle.ANALOG
 
+        val embedHaptics = prefs[Keys.EMBED_HAPTICS] ?: true
+        val syncedHaptic = prefs[Keys.SYNCED_HAPTIC_MODE]?.let { name ->
+            SyncedHapticMode.entries.firstOrNull { it.name == name }
+        } ?: if (embedHaptics) SyncedHapticMode.SOFT else SyncedHapticMode.OFF
+
         StillSettingsSnapshot(
             activeLiveWallpaper = wp,
             lastSavedWallpaper = savedWp,
@@ -174,7 +182,8 @@ class StillPreferences(private val context: Context) {
             lastTabName = prefs[Keys.LAST_TAB] ?: "TODAY",
             refreshSchedule = sched,
             dayPhase = prefs[Keys.DAY_PHASE] ?: 0.5f,
-            embedHapticsInAudio = prefs[Keys.EMBED_HAPTICS] ?: true,
+            embedHapticsInAudio = embedHaptics,
+            syncedHapticMode = syncedHaptic,
             notificationListenerEnabled = prefs[Keys.NLS_ENABLED] ?: false,
             vibrateOnlyModeOnly = prefs[Keys.VIBRATE_ONLY_MODE_ONLY] ?: false,
             globalNotificationHaptic = globalHaptic,
@@ -250,6 +259,14 @@ class StillPreferences(private val context: Context) {
     suspend fun setEmbedHapticsInAudio(enabled: Boolean) {
         context.stillDataStore.edit { prefs ->
             prefs[Keys.EMBED_HAPTICS] = enabled
+            prefs[Keys.SYNCED_HAPTIC_MODE] = if (enabled) SyncedHapticMode.SOFT.name else SyncedHapticMode.OFF.name
+        }
+    }
+
+    suspend fun setSyncedHapticMode(mode: SyncedHapticMode) {
+        context.stillDataStore.edit { prefs ->
+            prefs[Keys.SYNCED_HAPTIC_MODE] = mode.name
+            prefs[Keys.EMBED_HAPTICS] = mode != SyncedHapticMode.OFF
         }
     }
 

@@ -70,9 +70,11 @@ fun WatchStudioScreen(
     viewModel: StillViewModel,
     wallpaperSpec: WallpaperSpec,
     dayPhase: Float,
+    editingSlotLabel: String? = null,
     isBusy: Boolean,
 ) {
     val c = StillThemeDefaults.colors
+    val isEditingSlot = editingSlotLabel != null
     val settings by viewModel.settings.collectAsState()
     val connState by viewModel.watchConnectionState.collectAsState()
     val pushState by viewModel.watchPushState.collectAsState()
@@ -327,36 +329,46 @@ fun WatchStudioScreen(
             }
         }
 
-        // Primary 1-tap Watch Face Push button + status feedback
-        item {
-            MonochromeButton(
-                text = when (val st = pushState) {
-                    is WatchPushState.Progress -> st.label
-                    else -> "Sync to Watch"
-                },
-                onClick = { viewModel.syncWatchFaceNow() },
-                loading = pushing,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            when (val st = pushState) {
-                is WatchPushState.Synced -> {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("Synced · ${st.summary}", style = MaterialTheme.typography.labelSmall, color = c.positive)
-                }
-                is WatchPushState.Error -> {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(st.message, style = MaterialTheme.typography.labelSmall, color = c.warning)
-                }
-                else -> {
-                    if (settings.watchLastSyncedSummary.isNotBlank()) {
+        // Primary 1-tap Watch Face Push button (hidden while editing a Today slot)
+        if (!isEditingSlot) {
+            item {
+                MonochromeButton(
+                    text = when (val st = pushState) {
+                        is WatchPushState.Progress -> st.label
+                        else -> "Sync to Watch"
+                    },
+                    onClick = { viewModel.syncWatchFaceNow() },
+                    loading = pushing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                when (val st = pushState) {
+                    is WatchPushState.Synced -> {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            "Last synced: ${settings.watchLastSyncedSummary}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.inkSubtle,
-                        )
+                        Text("Synced · ${st.summary}", style = MaterialTheme.typography.labelSmall, color = c.positive)
+                    }
+                    is WatchPushState.Error -> {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(st.message, style = MaterialTheme.typography.labelSmall, color = c.warning)
+                    }
+                    else -> {
+                        if (settings.watchLastSyncedSummary.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                "Last synced: ${settings.watchLastSyncedSummary}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.inkSubtle,
+                            )
+                        }
                     }
                 }
+            }
+        } else {
+            item {
+                Text(
+                    text = "Watch preview for $editingSlotLabel. When Auto-Sync is on, your watch updates automatically on schedule shift.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.inkMuted,
+                )
             }
         }
 

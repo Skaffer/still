@@ -65,6 +65,26 @@ class AcousticSynthEngineTest {
     }
 
     @Test
+    fun toneAndPitchProduceAudiblyDistinctOutput() {
+        val velvet = AcousticSynthEngine.generate(SoundSpec(SoundMode.NOTIFICATION, SoundTimbre.PHOENIX, motifId = 0, warmth = 0.95f, pitch = 0.5f))
+        val bright = AcousticSynthEngine.generate(SoundSpec(SoundMode.NOTIFICATION, SoundTimbre.PHOENIX, motifId = 0, warmth = 0.05f, pitch = 0.5f))
+        val lowPitch = AcousticSynthEngine.generate(SoundSpec(SoundMode.NOTIFICATION, SoundTimbre.HORIZON, motifId = 0, warmth = 0.45f, pitch = 0.0f))
+        val highPitch = AcousticSynthEngine.generate(SoundSpec(SoundMode.NOTIFICATION, SoundTimbre.HORIZON, motifId = 0, warmth = 0.45f, pitch = 1.0f))
+
+        // Bright tone should carry noticeably higher sample-to-sample derivative (high-frequency energy)
+        fun hfEnergy(pcm: ShortArray): Double {
+            var sum = 0.0
+            for (i in 2 until pcm.size step 2) {
+                val d = pcm[i] - pcm[i - 2]
+                sum += abs(d).toDouble()
+            }
+            return sum / (pcm.size / 2)
+        }
+        assertTrue("Expected Bright tone HF energy > Velvet tone", hfEnergy(bright.pcmStereo) > hfEnergy(velvet.pcmStereo) * 1.15)
+        assertTrue("Expected High pitch first onset Hz > Low pitch * 1.8", highPitch.onsets.first().frequencyHz > lowPitch.onsets.first().frequencyHz * 1.8f)
+    }
+
+    @Test
     fun wavEncoderProducesValidRiffHeader() {
         val pcm = ShortArray(200) { (it * 50).toShort() }
         val wav = WavEncoder.encodeStereo16(pcm, 48_000)

@@ -1,5 +1,10 @@
 package com.still.theme.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,8 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.Checkbox
@@ -89,7 +95,8 @@ fun PacksScreen(
     val clipboard = LocalClipboardManager.current
     var showApplySheet by remember { mutableStateOf(false) }
     var showShareSheet by remember { mutableStateOf(false) }
-    var editingSlot by remember { mutableStateOf<CircadianSlot?>(null) }
+    var editingSlotSheet by remember { mutableStateOf<CircadianSlot?>(null) }
+    var libraryExpanded by remember { mutableStateOf(false) }
 
     val packsById = remember(savedPacks) { savedPacks.associateBy { it.id } }
     val isDnd = remember(circadianConfig) { CircadianManager.isDndActive(context) }
@@ -148,7 +155,8 @@ fun PacksScreen(
                         autoShiftEnabled = circadianConfig.enabled,
                         isFirst = idx == 0,
                         isLast = idx == CircadianSlot.entries.lastIndex,
-                        onEdit = { editingSlot = slot },
+                        onOpenSlotSheet = { editingSlotSheet = slot },
+                        onEnterEditMode = { viewModel.startEditingSlot(slot, StudioTab.WALLPAPER) },
                         onApplySlot = { viewModel.previewCircadianSlot(slot) },
                         onUseActive = { viewModel.assignActivePackToCircadianSlot(slot) },
                     )
@@ -167,7 +175,7 @@ fun PacksScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Sync notification sound & haptic on shift", style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
+                        Text("Sync notification sound & haptics on shift", style = MaterialTheme.typography.bodySmall, color = c.inkMuted)
                         Text("Requires Modify system settings", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
                     }
                     Switch(
@@ -178,84 +186,102 @@ fun PacksScreen(
             }
         }
 
-        // 3. Compact Action Row
+        // 3. Clean Collapsible Saved Themes section with + New and Share pills
         item {
             HairlineDivider()
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                MonochromeButton(
-                    text = "New Draft",
-                    onClick = { viewModel.generateNewCohesivePack() },
-                    modifier = Modifier.weight(1f),
-                    outlined = true,
-                )
-                MonochromeButton(
-                    text = "Apply Active",
-                    onClick = { showApplySheet = true },
-                    modifier = Modifier.weight(1f),
-                    loading = isBusy,
-                )
-            }
             Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(c.surface)
+                    .border(1.dp, c.hairline, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                MonochromeButton(
-                    text = "Save Theme",
-                    onClick = { viewModel.setShowSaveThemeSheet(true) },
-                    modifier = Modifier.weight(1f),
-                    outlined = true,
-                )
-                MonochromeButton(
-                    text = "Seed / QR",
-                    onClick = { showShareSheet = true },
-                    modifier = Modifier.weight(1f),
-                    outlined = true,
-                )
-            }
-        }
-
-        // 4. Saved Library with real cached shader thumbnails
-        item {
-            HairlineDivider()
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "SAVED LIBRARY (${savedPacks.size})",
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp),
-                color = c.inkSubtle,
-            )
-        }
-
-        if (savedPacks.isEmpty()) {
-            item {
-                Text(
-                    text = "Save a theme above to build your library and assign it to any time of day.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.inkSubtle,
-                )
-            }
-        } else {
-            val rows = savedPacks.chunked(2)
-            items(rows.size) { rowIdx ->
-                val pair = rows[rowIdx]
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { libraryExpanded = !libraryExpanded },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    pair.forEach { pack ->
-                        SavedPackCard(
-                            pack = pack,
-                            isActive = pack.id == activePack.id,
-                            onSelect = { viewModel.loadPack(pack) },
-                            onDelete = { viewModel.deletePack(pack.id) },
-                            modifier = Modifier.weight(1f),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "SAVED THEMES (${savedPacks.size})",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
+                            color = c.ink,
+                        )
+                        Icon(
+                            imageVector = if (libraryExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (libraryExpanded) "Collapse" else "Expand",
+                            tint = c.inkSubtle,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
-                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "+ NEW",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
+                            color = c.ink,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                                .clickable {
+                                    viewModel.generateNewCohesivePack()
+                                    viewModel.selectTab(StudioTab.WALLPAPER)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                        Text(
+                            text = "SHARE",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
+                            color = c.inkMuted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                                .clickable { showShareSheet = true }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = libraryExpanded,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HairlineDivider()
+                        if (savedPacks.isEmpty()) {
+                            Text(
+                                text = "No saved themes yet. Tap + New to craft one or Save from any studio.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.inkSubtle,
+                            )
+                        } else {
+                            savedPacks.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    pair.forEach { pack ->
+                                        SavedPackCard(
+                                            pack = pack,
+                                            isActive = pack.id == activePack.id,
+                                            onSelect = { viewModel.loadPack(pack) },
+                                            onDelete = { viewModel.deletePack(pack.id) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -263,13 +289,13 @@ fun PacksScreen(
         item { Spacer(modifier = Modifier.height(24.dp)) }
     }
 
-    // Slot Editor Sheet (start hour stepper, jump to studios, thumbnail pack picker)
-    editingSlot?.let { slot ->
+    // Slot Sheet (adjust hours, jump into unmistakable Edit Mode, or pick a saved theme)
+    editingSlotSheet?.let { slot ->
         val currentPackId = circadianConfig.packIdFor(slot)
         val currentPack = currentPackId?.let { packsById[it] }
         val startHour = circadianConfig.startHourFor(slot)
         ModalBottomSheet(
-            onDismissRequest = { editingSlot = null },
+            onDismissRequest = { editingSlotSheet = null },
             containerColor = c.surface,
         ) {
             Column(
@@ -286,7 +312,7 @@ fun PacksScreen(
                 ) {
                     Column {
                         Text(
-                            text = "${slot.displayName.uppercase()} THEME",
+                            text = "${slot.displayName.uppercase()} SCHEDULE",
                             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.8.sp),
                             color = c.inkSubtle,
                         )
@@ -306,7 +332,7 @@ fun PacksScreen(
                                 .border(1.dp, c.ink.copy(alpha = 0.45f), RoundedCornerShape(100.dp))
                                 .clickable {
                                     viewModel.previewCircadianSlot(slot)
-                                    editingSlot = null
+                                    editingSlotSheet = null
                                 }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
@@ -336,40 +362,35 @@ fun PacksScreen(
                     }
                 }
 
-                if (currentPack != null) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "EDIT THIS THEME",
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
-                            color = c.inkSubtle,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            StudioJumpChip("Wallpaper", Icons.Outlined.Wallpaper, Modifier.weight(1f)) {
-                                editingSlot = null
-                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.WALLPAPER, slot)
-                            }
-                            StudioJumpChip("Sound", Icons.Outlined.GraphicEq, Modifier.weight(1f)) {
-                                editingSlot = null
-                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.SOUND, slot)
-                            }
-                            StudioJumpChip("Haptics", Icons.Outlined.Vibration, Modifier.weight(1f)) {
-                                editingSlot = null
-                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.HAPTICS, slot)
-                            }
-                            StudioJumpChip("Watch", Icons.Outlined.Watch, Modifier.weight(1f)) {
-                                editingSlot = null
-                                viewModel.editCircadianSlotPackInTab(currentPack, StudioTab.WATCH, slot)
-                            }
+                // Direct entry into unmistakable Today Edit Mode
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (currentPack != null) "CUSTOMIZE IN EDIT MODE" else "CREATE THEME FOR ${slot.displayName.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
+                        color = c.inkSubtle,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StudioJumpChip("Wallpaper", Icons.Outlined.Wallpaper, Modifier.weight(1f)) {
+                            editingSlotSheet = null
+                            viewModel.startEditingSlot(slot, StudioTab.WALLPAPER)
+                        }
+                        StudioJumpChip("Sound", Icons.Outlined.GraphicEq, Modifier.weight(1f)) {
+                            editingSlotSheet = null
+                            viewModel.startEditingSlot(slot, StudioTab.SOUND)
+                        }
+                        StudioJumpChip("Watch", Icons.Outlined.Watch, Modifier.weight(1f)) {
+                            editingSlotSheet = null
+                            viewModel.startEditingSlot(slot, StudioTab.WATCH)
                         }
                     }
                 }
 
                 HairlineDivider()
                 Text(
-                    text = "ASSIGNED THEME",
+                    text = "OR PICK A SAVED THEME",
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
                     color = c.inkSubtle,
                 )
@@ -383,7 +404,7 @@ fun PacksScreen(
                         .border(1.dp, c.hairline, RoundedCornerShape(12.dp))
                         .clickable {
                             viewModel.assignActivePackToCircadianSlot(slot)
-                            editingSlot = null
+                            editingSlotSheet = null
                         }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -405,7 +426,7 @@ fun PacksScreen(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Use active draft", style = MaterialTheme.typography.bodyMedium, color = c.ink)
+                        Text("Use active theme", style = MaterialTheme.typography.bodyMedium, color = c.ink)
                         Text(
                             text = "Saves ${activePack.name} & assigns to ${slot.displayName}",
                             style = MaterialTheme.typography.labelSmall,
@@ -414,7 +435,7 @@ fun PacksScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text("SAVE & USE", style = MaterialTheme.typography.labelSmall, color = c.inkMuted)
+                    Text("ASSIGN", style = MaterialTheme.typography.labelSmall, color = c.inkMuted)
                 }
 
                 // Saved packs with mini thumbnails
@@ -431,7 +452,7 @@ fun PacksScreen(
                             )
                             .clickable {
                                 viewModel.updateCircadianConfig { it.withPack(slot, pack.id) }
-                                editingSlot = null
+                                editingSlotSheet = null
                             }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -461,7 +482,7 @@ fun PacksScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${pack.wallpaper.style.displayName} · ${pack.ringtone.timbre.displayName}",
+                                text = "${pack.wallpaper.style.displayName} · ${pack.notification.timbre.displayName}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = c.inkSubtle,
                                 maxLines = 1,
@@ -478,7 +499,7 @@ fun PacksScreen(
                         .clip(RoundedCornerShape(10.dp))
                         .clickable {
                             viewModel.updateCircadianConfig { it.withPack(slot, null) }
-                            editingSlot = null
+                            editingSlotSheet = null
                         }
                         .padding(horizontal = 4.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -514,7 +535,7 @@ fun PacksScreen(
             ) {
                 Text("Apply ${activePack.name}", style = MaterialTheme.typography.titleMedium, color = c.ink)
                 Text(
-                    "Choose which parts of this pack to assign natively in Android.",
+                    "Choose which parts of this theme to assign natively in Android.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = c.inkMuted,
                 )
@@ -530,7 +551,7 @@ fun PacksScreen(
                 ApplyToggleRow("Notification Sound", notify) { notify = it }
                 ApplyToggleRow("Ringtone", ring) { ring = it }
                 ApplyToggleRow("Gentle Alarm", alarm) { alarm = it }
-                ApplyToggleRow("Global Notification Haptic", haptic) { haptic = it }
+                ApplyToggleRow("Synced Haptics", haptic) { haptic = it }
                 Spacer(modifier = Modifier.height(10.dp))
                 MonochromeButton(
                     text = "Apply Selected",
@@ -538,6 +559,7 @@ fun PacksScreen(
                         showApplySheet = false
                         viewModel.applyPack(staticWp, liveWp, ring, notify, alarm, haptic)
                     },
+                    loading = isBusy,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(modifier = Modifier.height(24.dp))
@@ -561,7 +583,7 @@ fun PacksScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Share / Import Seed", style = MaterialTheme.typography.titleMedium, color = c.ink)
+                Text("Share / Import Theme Seed", style = MaterialTheme.typography.titleMedium, color = c.ink)
                 Image(
                     bitmap = qrBitmap.asImageBitmap(),
                     contentDescription = "Theme Pack QR Code",
@@ -685,7 +707,7 @@ private fun TodayHeaderCard(
                     text = if (syncBadges.isNotEmpty()) {
                         syncBadges.joinToString(" · ")
                     } else {
-                        "${activePack.wallpaper.style.displayName} · ${activePack.ringtone.timbre.displayName}"
+                        "${activePack.wallpaper.style.displayName} · ${activePack.notification.timbre.displayName}"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = c.inkMuted,
@@ -714,7 +736,8 @@ private fun TimelineSlotRow(
     autoShiftEnabled: Boolean,
     isFirst: Boolean,
     isLast: Boolean,
-    onEdit: () -> Unit,
+    onOpenSlotSheet: () -> Unit,
+    onEnterEditMode: () -> Unit,
     onApplySlot: () -> Unit,
     onUseActive: () -> Unit,
 ) {
@@ -796,7 +819,7 @@ private fun TimelineSlotRow(
                     color = if (highlight) accentColor.copy(alpha = 0.55f) else c.hairline,
                     shape = cardShape,
                 )
-                .clickable(onClick = onEdit)
+                .clickable(onClick = onOpenSlotSheet)
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -898,7 +921,7 @@ private fun TimelineSlotRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${pack.wallpaper.style.displayName} · ${pack.ringtone.timbre.displayName} · ${pack.haptic.style.displayName}",
+                        text = "${pack.wallpaper.style.displayName} · ${pack.notification.timbre.displayName}",
                         style = MaterialTheme.typography.labelSmall,
                         color = c.inkSubtle,
                         maxLines = 1,
@@ -907,9 +930,19 @@ private fun TimelineSlotRow(
                     Spacer(modifier = Modifier.height(2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "APPLY",
+                            text = "EDIT",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.2.sp),
                             color = c.ink,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                                .clickable(onClick = onEnterEditMode)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                        Text(
+                            text = "APPLY",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.2.sp),
+                            color = c.inkMuted,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(100.dp))
                                 .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
@@ -919,21 +952,33 @@ private fun TimelineSlotRow(
                     }
                 } else {
                     Text(
-                        text = "Tap to assign a theme",
+                        text = "Tap to set time or assign",
                         style = MaterialTheme.typography.bodySmall,
                         color = c.inkSubtle,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "USE ACTIVE",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.2.sp),
-                        color = c.inkMuted,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
-                            .clickable(onClick = onUseActive)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "CREATE",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.2.sp),
+                            color = c.ink,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                                .clickable(onClick = onEnterEditMode)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                        Text(
+                            text = "USE ACTIVE",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.2.sp),
+                            color = c.inkMuted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .border(1.dp, c.hairline, RoundedCornerShape(100.dp))
+                                .clickable(onClick = onUseActive)
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
         }
@@ -996,7 +1041,7 @@ private fun SavedPackCard(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(c.surface)
+            .background(c.surfaceElevated)
             .border(
                 width = if (isActive) 1.5.dp else 1.dp,
                 color = if (isActive) c.ink else c.hairline,

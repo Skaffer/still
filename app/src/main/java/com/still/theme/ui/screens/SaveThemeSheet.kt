@@ -134,7 +134,7 @@ fun SaveThemeSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${palette.name} · ${activePack.notification.timbre.displayName} · ${activePack.haptic.style.displayName}",
+                        text = "${palette.name} · ${activePack.notification.timbre.displayName}",
                         style = MaterialTheme.typography.labelSmall,
                         color = c.inkMuted,
                         maxLines = 1,

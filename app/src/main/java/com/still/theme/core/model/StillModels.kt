@@ -252,9 +252,17 @@ data class MotifNote(
     val pan: Float = 0f,         // -0.45..0.45
 )
 
+@Serializable
+enum class SyncedHapticMode(val displayName: String, val intensity: Float, val crispness: Float) {
+    OFF("Off", 0f, 0.5f),
+    SOFT("Soft", 0.58f, 0.35f),
+    CRISP("Crisp", 0.88f, 0.78f),
+}
+
 data class SoundMotif(
     val id: Int,
     val name: String,
+    val subtitle: String = "",
     val mode: SoundMode,
     val baseBeatSec: Float,
     val loopGapBeats: Float,
@@ -264,135 +272,149 @@ data class SoundMotif(
 object CuratedMotifs {
     val NOTIFICATION_PHOENIX: List<SoundMotif> = listOf(
         SoundMotif(
-            id = 0, name = "Ember Lift", mode = SoundMode.NOTIFICATION,
+            id = 0, name = "Ember Lift", subtitle = "Warm add9 harp bloom", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.105f, loopGapBeats = 0.5f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.85f, 0.76f, -0.22f),
+                MotifNote(0.55f, 7f, 1.95f, 0.82f, 0.0f),
+                MotifNote(1.15f, 14f, 2.40f, 0.92f, 0.22f),
+            ),
+        ),
+        SoundMotif(
+            id = 1, name = "Wing Beat", subtitle = "Soft twin chord pluck", mode = SoundMode.NOTIFICATION,
             baseBeatSec = 0.115f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 0f, 1.15f, 0.80f, -0.18f),
-                MotifNote(1.0f, 7f, 1.60f, 0.94f, 0.16f),
+                MotifNote(0f, 0f, 1.45f, 0.74f, -0.18f),
+                MotifNote(0.08f, 7f, 1.45f, 0.62f, 0.12f),
+                MotifNote(1.05f, 4f, 2.10f, 0.88f, -0.12f),
+                MotifNote(1.13f, 11f, 2.15f, 0.72f, 0.20f),
             ),
         ),
         SoundMotif(
-            id = 1, name = "Wing Beat", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.10f, loopGapBeats = 0.5f,
+            id = 2, name = "Spark", subtitle = "Crisp rising octave", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.088f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 0f, 0.95f, 0.78f, -0.16f),
-                MotifNote(1.0f, 4f, 1.35f, 0.92f, 0.14f),
+                MotifNote(0f, 0f, 1.35f, 0.78f, -0.14f),
+                MotifNote(0.95f, 12f, 2.05f, 0.94f, 0.16f),
             ),
         ),
         SoundMotif(
-            id = 2, name = "Spark", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.082f, loopGapBeats = 0.5f,
+            id = 3, name = "Ascent", subtitle = "Strummed sunlit triad", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.085f, loopGapBeats = 0.6f,
             notes = listOf(
-                MotifNote(0f, 0f, 0.90f, 0.76f, -0.10f),
-                MotifNote(0.95f, 12f, 1.45f, 0.92f, 0.12f),
-            ),
-        ),
-        SoundMotif(
-            id = 3, name = "Ascent", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.095f, loopGapBeats = 0.6f,
-            notes = listOf(
-                MotifNote(0f, 0f, 1.25f, 0.74f, -0.20f),
-                MotifNote(0.85f, 7f, 1.35f, 0.84f, 0f),
-                MotifNote(1.70f, 14f, 1.85f, 0.92f, 0.20f),
+                MotifNote(0f, 0f, 1.95f, 0.74f, -0.24f),
+                MotifNote(0.45f, 4f, 1.95f, 0.78f, -0.06f),
+                MotifNote(0.90f, 7f, 2.05f, 0.84f, 0.10f),
+                MotifNote(1.35f, 12f, 2.45f, 0.90f, 0.24f),
             ),
         ),
     )
 
     val NOTIFICATION_RIBBONS: List<SoundMotif> = listOf(
         SoundMotif(
-            id = 0, name = "Silk Drift", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.12f, loopGapBeats = 0.6f,
+            id = 0, name = "Silk Drift", subtitle = "Shimmering maj7 glass glide", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.115f, loopGapBeats = 0.6f,
             notes = listOf(
-                MotifNote(0f, 0f, 1.55f, 0.76f, -0.26f),
-                MotifNote(0.75f, 7f, 1.65f, 0.82f, 0f),
-                MotifNote(1.50f, 14f, 1.95f, 0.88f, 0.26f),
+                MotifNote(0f, 0f, 2.20f, 0.72f, -0.28f),
+                MotifNote(0.55f, 7f, 2.25f, 0.78f, 0.0f),
+                MotifNote(1.10f, 11f, 2.45f, 0.84f, 0.28f),
             ),
         ),
         SoundMotif(
-            id = 1, name = "Crossfade", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.125f, loopGapBeats = 0.5f,
+            id = 1, name = "Crossfade", subtitle = "Twin bowed glass third", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.13f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 4f, 1.45f, 0.86f, -0.22f),
-                MotifNote(1.0f, 0f, 1.80f, 0.82f, 0.22f),
+                MotifNote(0f, 4f, 1.95f, 0.82f, -0.24f),
+                MotifNote(0.06f, 11f, 1.95f, 0.56f, 0.16f),
+                MotifNote(1.05f, 0f, 2.35f, 0.80f, 0.24f),
             ),
         ),
         SoundMotif(
-            id = 2, name = "Loom", mode = SoundMode.NOTIFICATION,
+            id = 2, name = "Loom", subtitle = "Woven open sixth bloom", mode = SoundMode.NOTIFICATION,
             baseBeatSec = 0.105f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 0f, 1.20f, 0.78f, -0.24f),
-                MotifNote(0.95f, 9f, 1.55f, 0.90f, 0.24f),
+                MotifNote(0f, 0f, 1.85f, 0.76f, -0.24f),
+                MotifNote(0.95f, 9f, 2.25f, 0.90f, 0.24f),
             ),
         ),
         SoundMotif(
-            id = 3, name = "Fold", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.28f, loopGapBeats = 0.4f,
-            notes = listOf(MotifNote(0f, 0f, 1.35f, 0.90f, 0f)),
+            id = 3, name = "Fold", subtitle = "Suspended velvet swell", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.26f, loopGapBeats = 0.4f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.75f, 0.82f, -0.18f),
+                MotifNote(0.14f, 7f, 1.85f, 0.68f, 0.18f),
+            ),
         ),
     )
 
     val NOTIFICATION_CORONA: List<SoundMotif> = listOf(
         SoundMotif(
-            id = 0, name = "Astrolabe", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.115f, loopGapBeats = 0.5f,
+            id = 0, name = "Astrolabe", subtitle = "Bronze bell & quiet echo", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.12f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 7f, 1.15f, 0.92f, -0.14f),
-                MotifNote(1.25f, 7f, 1.30f, 0.46f, 0.22f),
+                MotifNote(0f, 7f, 1.95f, 0.92f, -0.14f),
+                MotifNote(1.25f, 7f, 1.85f, 0.44f, 0.24f),
             ),
         ),
         SoundMotif(
-            id = 1, name = "Orbit", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.095f, loopGapBeats = 0.5f,
+            id = 1, name = "Orbit", subtitle = "Celestial fifth & octave", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.10f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 0f, 1.0f, 0.78f, -0.20f),
-                MotifNote(0.9f, 7f, 1.1f, 0.84f, 0.02f),
-                MotifNote(1.8f, 12f, 1.55f, 0.90f, 0.22f),
+                MotifNote(0f, 0f, 1.65f, 0.76f, -0.22f),
+                MotifNote(0.85f, 7f, 1.75f, 0.84f, 0.02f),
+                MotifNote(1.70f, 12f, 2.15f, 0.90f, 0.22f),
             ),
         ),
         SoundMotif(
-            id = 2, name = "Equinox", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.105f, loopGapBeats = 0.5f,
+            id = 2, name = "Equinox", subtitle = "Balanced twin bell chime", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.11f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 0f, 0.95f, 0.80f, -0.18f),
-                MotifNote(1.05f, 0f, 1.35f, 0.94f, 0.18f),
+                MotifNote(0f, 2f, 1.60f, 0.80f, -0.18f),
+                MotifNote(1.05f, 7f, 2.10f, 0.92f, 0.18f),
             ),
         ),
         SoundMotif(
-            id = 3, name = "Totality", mode = SoundMode.NOTIFICATION,
+            id = 3, name = "Totality", subtitle = "Resonant eclipse bell", mode = SoundMode.NOTIFICATION,
             baseBeatSec = 0.24f, loopGapBeats = 0.4f,
-            notes = listOf(MotifNote(0f, 2f, 1.25f, 0.92f, 0f)),
+            notes = listOf(
+                MotifNote(0f, 0f, 1.95f, 0.90f, -0.08f),
+                MotifNote(0.06f, 12f, 1.70f, 0.42f, 0.14f),
+            ),
         ),
     )
 
     val NOTIFICATION_HORIZON: List<SoundMotif> = listOf(
         SoundMotif(
-            id = 0, name = "Valley Fifth", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.13f, loopGapBeats = 0.6f,
+            id = 0, name = "Valley Fifth", subtitle = "Rosewood open fifth", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.125f, loopGapBeats = 0.6f,
             notes = listOf(
-                MotifNote(0f, 0f, 1.45f, 0.82f, -0.18f),
-                MotifNote(1.05f, 7f, 1.95f, 0.92f, 0.18f),
+                MotifNote(0f, 0f, 1.80f, 0.82f, -0.18f),
+                MotifNote(1.00f, 7f, 2.25f, 0.92f, 0.18f),
             ),
         ),
         SoundMotif(
-            id = 1, name = "Dawn", mode = SoundMode.NOTIFICATION,
+            id = 1, name = "Dawn", subtitle = "Warm marimba 2–5–6 rise", mode = SoundMode.NOTIFICATION,
             baseBeatSec = 0.105f, loopGapBeats = 0.6f,
             notes = listOf(
-                MotifNote(0f, 2f, 1.25f, 0.76f, -0.18f),
-                MotifNote(0.95f, 7f, 1.35f, 0.84f, 0f),
-                MotifNote(1.90f, 9f, 1.90f, 0.92f, 0.18f),
+                MotifNote(0f, 2f, 1.60f, 0.76f, -0.18f),
+                MotifNote(0.90f, 7f, 1.70f, 0.84f, 0.0f),
+                MotifNote(1.80f, 9f, 2.25f, 0.92f, 0.18f),
             ),
         ),
         SoundMotif(
-            id = 2, name = "Mist", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.28f, loopGapBeats = 0.4f,
-            notes = listOf(MotifNote(0f, 0f, 1.35f, 0.90f, 0f)),
+            id = 2, name = "Mist", subtitle = "Deep wooden chord bloom", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.25f, loopGapBeats = 0.4f,
+            notes = listOf(
+                MotifNote(0f, 0f, 1.90f, 0.86f, -0.14f),
+                MotifNote(0.10f, 7f, 1.90f, 0.64f, 0.14f),
+            ),
         ),
         SoundMotif(
-            id = 3, name = "Ridge", mode = SoundMode.NOTIFICATION,
-            baseBeatSec = 0.125f, loopGapBeats = 0.5f,
+            id = 3, name = "Ridge", subtitle = "Calm descending fourth", mode = SoundMode.NOTIFICATION,
+            baseBeatSec = 0.12f, loopGapBeats = 0.5f,
             notes = listOf(
-                MotifNote(0f, 5f, 1.30f, 0.86f, -0.14f),
-                MotifNote(1.05f, 0f, 1.85f, 0.84f, 0.16f),
+                MotifNote(0f, 5f, 1.65f, 0.86f, -0.16f),
+                MotifNote(1.00f, 0f, 2.15f, 0.84f, 0.16f),
             ),
         ),
     )
