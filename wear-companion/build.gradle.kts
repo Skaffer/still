@@ -27,8 +27,8 @@ android {
         minSdk = 36
         targetSdk = 36
         // 10000+ band keeps Wear OS versionCodes strictly distinct from Phone :app (44+)
-        versionCode = 10009
-        versionName = "2.2.3"
+        versionCode = 10010
+        versionName = "2.2.4"
     }
 
     val releaseKeystorePath = resolveSecret("STILL_KEYSTORE_PATH")

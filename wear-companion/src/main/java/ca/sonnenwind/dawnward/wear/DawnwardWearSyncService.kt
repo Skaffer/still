@@ -72,12 +72,17 @@ object WatchFacePushCoordinator {
         val manager = WatchFacePushManagerFactory.createWatchFacePushManager(context)
         val existing = manager.listWatchFaces().installedWatchFaceDetails.firstOrNull()
 
-        val slotId: String = ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-            if (existing != null) {
-                manager.updateWatchFace(existing.slotId, pfd, token).slotId
-            } else {
-                manager.addWatchFace(pfd, token).slotId
+        val slotId: String = try {
+            ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                if (existing != null) {
+                    manager.updateWatchFace(existing.slotId, pfd, token).slotId
+                } else {
+                    manager.addWatchFace(pfd, token).slotId
+                }
             }
+        } finally {
+            // Prevent a future PATH_META message from pairing with a stale APK before the new channel closes.
+            apkFile.delete()
         }
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -174,6 +179,7 @@ class DawnwardWearSyncService : WearableListenerService() {
             runCatching {
                 val channelClient = Wearable.getChannelClient(applicationContext)
                 val outFile = WatchFacePushCoordinator.incomingApkFile(applicationContext)
+                if (outFile.exists()) outFile.delete()
                 val tmpFile = File(applicationContext.cacheDir, "incoming_sync.tmp")
                 channelClient.getInputStream(channel).await().use { input ->
                     tmpFile.outputStream().use { out ->

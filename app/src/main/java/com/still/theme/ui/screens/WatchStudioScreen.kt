@@ -39,6 +39,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -180,6 +183,36 @@ fun WatchStudioScreen(
                         }
                     }
 
+                    // Bezel-hugging Battery & Steps curved progress arcs + curved edge readouts (Slots 101 & 102)
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val scale = size.width / 450f
+                        val arcPad = 13f * scale
+                        val arcSize = Size(size.width - arcPad * 2f, size.height - arcPad * 2f)
+                        val trackCol = inkColor.copy(alpha = if (previewAmbient) 0.14f else 0.24f)
+                        val fillCol = accentColor.copy(alpha = if (previewAmbient) 0.50f else 0.95f)
+                        val stroke = Stroke(width = 4.5f * scale, cap = StrokeCap.Round)
+
+                        drawArc(trackCol, 152f, 56f, false, Offset(arcPad, arcPad), arcSize, style = stroke)
+                        drawArc(fillCol, 152f, 52f, false, Offset(arcPad, arcPad), arcSize, style = stroke)
+                        drawArc(trackCol, -28f, 56f, false, Offset(arcPad, arcPad), arcSize, style = stroke)
+                        drawArc(fillCol, -28f, 34f, false, Offset(arcPad, arcPad), arcSize, style = stroke)
+
+                        val textPad = 37f * scale
+                        val textRect = android.graphics.RectF(textPad, textPad, size.width - textPad, size.height - textPad)
+                        val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f).toArgb()
+                            textSize = 22f * scale
+                            textAlign = android.graphics.Paint.Align.CENTER
+                            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+                        }
+                        val leftPath = android.graphics.Path().apply { addArc(textRect, 146f, 68f) }
+                        val rightPath = android.graphics.Path().apply { addArc(textRect, -34f, 68f) }
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawTextOnPath("98%", leftPath, 0f, 8f * scale, textPaint)
+                            canvas.nativeCanvas.drawTextOnPath("5.8k", rightPath, 0f, 8f * scale, textPaint)
+                        }
+                    }
+
                     // Bigger architectural top Date header (Slot 100)
                     Text(
                         text = "Dec 31",
@@ -189,31 +222,6 @@ fun WatchStudioScreen(
                             .align(Alignment.TopCenter)
                             .padding(top = 24.dp),
                     )
-
-                    // Balanced unclipped 2-column complication row (Slots 101 | 102)
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 72.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
-                        Text(
-                            text = "98%",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp),
-                            color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(width = 1.dp, height = 13.dp)
-                                .background(inkColor.copy(alpha = if (previewAmbient) 0.18f else 0.28f))
-                        )
-                        Text(
-                            text = "5.8k",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp),
-                            color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
-                        )
-                    }
 
                     // Clean borderless bottom complication (Slot 103)
                     Text(

@@ -291,13 +291,24 @@ object WatchFaceApkBuilder {
         val cx = WATCH_SIZE / 2f
         val cy = WATCH_SIZE / 2f
 
-        // Clean Swiss 2-column complications row divider (matches WFF v2 slot 101 | 102)
-        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(68, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
-            strokeWidth = 1.5f
+        // Bezel-hugging Battery & Steps curved progress arcs + curved edge readouts (matches WFF v2 slots 101 & 102)
+        val arcRect = RectF(13f, 13f, WATCH_SIZE - 13f, WATCH_SIZE - 13f)
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4.5f
             strokeCap = Paint.Cap.ROUND
+            color = Color.argb(56, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
         }
-        canvas.drawLine(cx, 278f, cx, 302f, dividerPaint)
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4.5f
+            strokeCap = Paint.Cap.ROUND
+            color = accentArgb
+        }
+        canvas.drawArc(arcRect, 152f, 56f, false, trackPaint)
+        canvas.drawArc(arcRect, 152f, 52f, false, fillPaint)
+        canvas.drawArc(arcRect, -28f, 56f, false, trackPaint)
+        canvas.drawArc(arcRect, -28f, 34f, false, fillPaint)
 
         // Top date label
         val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -308,14 +319,17 @@ object WatchFaceApkBuilder {
         }
         canvas.drawText("Dec 31", cx, 74f, datePaint)
 
+        val textRingRect = RectF(37f, 37f, WATCH_SIZE - 37f, WATCH_SIZE - 37f)
         val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(220, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
-            textSize = 24f
+            textSize = 22f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         }
-        canvas.drawText("98%", 132f, 298f, sidePaint)
-        canvas.drawText("5.8k", 318f, 298f, sidePaint)
+        val leftTextPath = Path().apply { addArc(textRingRect, 146f, 68f) }
+        val rightTextPath = Path().apply { addArc(textRingRect, -34f, 68f) }
+        canvas.drawTextOnPath("98%", leftTextPath, 0f, 8f, sidePaint)
+        canvas.drawTextOnPath("5.8k", rightTextPath, 0f, 8f, sidePaint)
 
         if (clockStyle == WatchClockStyle.DIGITAL) {
             val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
