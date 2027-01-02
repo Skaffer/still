@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -148,7 +149,7 @@ fun WatchStudioScreen(
             }
         }
 
-        // Architectural Circular Watch Preview (matches upgraded WFF v2 XML 1:1!)
+        // Architectural Circular Watch Preview (bezel wraps OUTSIDE the 224.dp dial so rim gauges never occlude!)
         item {
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -156,82 +157,116 @@ fun WatchStudioScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(236.dp)
+                        .size(240.dp)
                         .clip(CircleShape)
-                        .background(Color.Black)
-                        .border(8.dp, Color(0xFF232321), CircleShape)
+                        .background(Color(0xFF232321))
                         .border(1.dp, c.hairline, CircleShape)
+                        .padding(8.dp)
                         .clickable { previewAmbient = !previewAmbient },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (!previewAmbient) {
-                        // Static rendered thumbnail matches what actually syncs to the watch 1:1
-                        CachedWallpaperThumbnail(
-                            spec = wallpaperSpec,
-                            dayPhase = dayPhase,
-                            widthPx = 450,
-                            heightPx = 450,
-                            modifier = Modifier.fillMaxSize(),
-                            contentDescription = "Static watch face preview",
-                        )
-                        if (bgDim > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (!previewAmbient) {
+                            // Static rendered thumbnail matches what actually syncs to the watch 1:1
+                            CachedWallpaperThumbnail(
+                                spec = wallpaperSpec,
+                                dayPhase = dayPhase,
+                                widthPx = 450,
+                                heightPx = 450,
+                                modifier = Modifier.fillMaxSize(),
+                                contentDescription = "Static watch face preview",
+                            )
+                            if (bgDim > 0.005f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = bgDim))
+                                )
+                            }
+                            // Soft radial legibility scrim (matches WatchFaceApkBuilder.renderCircularBackground 1:1)
+                            val scrimColor = if (palette.isDark) Color.Black else Color(0xFFF5F1E8)
+                            val centerScrimAlpha = if (palette.isDark) 0.18f else 0.14f
+                            val rimScrimAlpha = if (palette.isDark) 0.50f else 0.38f
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = bgDim))
+                                    .background(
+                                        Brush.radialGradient(
+                                            0.00f to scrimColor.copy(alpha = centerScrimAlpha),
+                                            0.44f to Color.Transparent,
+                                            0.68f to Color.Transparent,
+                                            1.00f to scrimColor.copy(alpha = rimScrimAlpha),
+                                        )
+                                    )
                             )
                         }
-                    }
 
-                    // Bezel-hugging Battery & Steps curved progress arcs + curved edge readouts (Slots 101 & 102)
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val scale = size.width / 450f
-                        val arcPad = 13f * scale
-                        val arcSize = Size(size.width - arcPad * 2f, size.height - arcPad * 2f)
-                        val trackCol = inkColor.copy(alpha = if (previewAmbient) 0.14f else 0.24f)
-                        val fillCol = accentColor.copy(alpha = if (previewAmbient) 0.50f else 0.95f)
-                        val stroke = Stroke(width = 4.5f * scale, cap = StrokeCap.Round)
+                        // Mirrored inline rim gauges (Slots 101 & 102) + curved bottom complication (Slot 103)
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val scale = size.width / 450f
+                            val rimInset = 21f * scale
+                            val rimSize = Size(size.width - rimInset * 2f, size.height - rimInset * 2f)
+                            val trackCol = inkColor.copy(alpha = if (previewAmbient) 0.14f else 0.28f)
+                            val fillCol = accentColor.copy(alpha = if (previewAmbient) 0.45f else 0.96f)
+                            val stroke = Stroke(width = 5.5f * scale, cap = StrokeCap.Round)
 
-                        drawArc(trackCol, 152f, 56f, false, Offset(arcPad, arcPad), arcSize, style = stroke)
-                        drawArc(fillCol, 152f, 52f, false, Offset(arcPad, arcPad), arcSize, style = stroke)
-                        drawArc(trackCol, -28f, 56f, false, Offset(arcPad, arcPad), arcSize, style = stroke)
-                        drawArc(fillCol, -28f, 34f, false, Offset(arcPad, arcPad), arcSize, style = stroke)
+                            // Left bar (WFF 265..309 -> Android 175..219, fills upward clockwise)
+                            drawArc(trackCol, 175f, 44f, false, Offset(rimInset, rimInset), rimSize, style = stroke)
+                            drawArc(fillCol, 175f, 40f, false, Offset(rimInset, rimInset), rimSize, style = stroke)
+                            // Right bar (WFF 95..51 -> Android 5..-39, fills upward counter-clockwise)
+                            drawArc(trackCol, 5f, -44f, false, Offset(rimInset, rimInset), rimSize, style = stroke)
+                            drawArc(fillCol, 5f, -28f, false, Offset(rimInset, rimInset), rimSize, style = stroke)
 
-                        val textPad = 37f * scale
-                        val textRect = android.graphics.RectF(textPad, textPad, size.width - textPad, size.height - textPad)
-                        val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                            color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f).toArgb()
-                            textSize = 22f * scale
-                            textAlign = android.graphics.Paint.Align.CENTER
-                            typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+                            val rimRect = android.graphics.RectF(
+                                rimInset,
+                                rimInset,
+                                size.width - rimInset,
+                                size.height - rimInset,
+                            )
+                            val textArgb = inkColor.copy(alpha = if (previewAmbient) 0.56f else 0.92f).toArgb()
+                            val leftTextPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                color = textArgb
+                                textSize = 22f * scale
+                                textAlign = android.graphics.Paint.Align.RIGHT
+                                typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+                            }
+                            val rightTextPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                color = textArgb
+                                textSize = 22f * scale
+                                textAlign = android.graphics.Paint.Align.LEFT
+                                typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+                            }
+                            val bottomTextPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                color = textArgb
+                                textSize = 23f * scale
+                                textAlign = android.graphics.Paint.Align.CENTER
+                                typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
+                            }
+                            val leftPath = android.graphics.Path().apply { addArc(rimRect, 134f, 34f) }
+                            val rightPath = android.graphics.Path().apply { addArc(rimRect, 12f, 34f) }
+                            val bottomPath = android.graphics.Path().apply { addArc(rimRect, 124f, -68f) }
+                            drawIntoCanvas { canvas ->
+                                canvas.nativeCanvas.drawTextOnPath("98%", leftPath, 0f, 7f * scale, leftTextPaint)
+                                canvas.nativeCanvas.drawTextOnPath("5.8k", rightPath, 0f, 7f * scale, rightTextPaint)
+                                canvas.nativeCanvas.drawTextOnPath("4°", bottomPath, 0f, -6f * scale, bottomTextPaint)
+                            }
                         }
-                        val leftPath = android.graphics.Path().apply { addArc(textRect, 146f, 68f) }
-                        val rightPath = android.graphics.Path().apply { addArc(textRect, -34f, 68f) }
-                        drawIntoCanvas { canvas ->
-                            canvas.nativeCanvas.drawTextOnPath("98%", leftPath, 0f, 8f * scale, textPaint)
-                            canvas.nativeCanvas.drawTextOnPath("5.8k", rightPath, 0f, 8f * scale, textPaint)
-                        }
-                    }
 
-                    // Bigger architectural top Date header (Slot 100)
-                    Text(
-                        text = "Dec 31",
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp, fontSize = 12.5.sp),
-                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.90f),
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 24.dp),
-                    )
-
-                    // Clean borderless bottom complication (Slot 103)
-                    Text(
-                        text = "4°",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp, letterSpacing = 0.6.sp),
-                        color = inkColor.copy(alpha = if (previewAmbient) 0.58f else 0.88f),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 36.dp),
-                    )
+                        // Flat architectural top Date header (Slot 100)
+                        Text(
+                            text = "Dec 31",
+                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp, fontSize = 12.sp),
+                            color = inkColor.copy(alpha = if (previewAmbient) 0.56f else 0.90f),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 20.dp),
+                        )
 
                     // Sculptural larger Digital (SYNC_TO_DEVICE) vs Ultra-Thin Analog
                     if (clockStyle == WatchClockStyle.DIGITAL) {
@@ -317,6 +352,7 @@ fun WatchStudioScreen(
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
@@ -465,7 +501,7 @@ fun WatchStudioScreen(
             Text("DAWNWARD MINIMAL · STANDALONE WFF", style = MaterialTheme.typography.labelSmall, color = c.inkSubtle)
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                "Standalone zero-dependency watch face on Google Play (Wear OS 5+) with curved Battery & Steps micro-arcs, top Date, bottom complication pill, and Analog/Digital clocks. Synced complications stay editable right on your watch.",
+                "Standalone zero-dependency watch face on Google Play (Wear OS 5+) with inline curved Battery & Steps rim gauges, flat top Date, curved bottom complication, and Analog/Digital clocks. Synced complications stay editable right on your watch.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.inkMuted,
             )

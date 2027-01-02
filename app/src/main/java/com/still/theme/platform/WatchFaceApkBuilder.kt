@@ -6,7 +6,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import com.android.apksig.ApkSigner
 import com.android.apksig.KeyConfig
@@ -169,8 +171,8 @@ object WatchFaceApkBuilder {
             val accentHex = String.format("#%08X", accentArgb)
             val inkHex = String.format("#%08X", inkArgb)
 
-            // 1. Render exact shader artwork at 450x450 with circular mask & dimming
-            val bgBitmap = renderCircularBackground(wallpaperSpec, dayPhase, bgDim.coerceIn(0f, 0.45f))
+            // 1. Render exact shader artwork at 450x450 with circular mask, radial legibility scrim & dimming
+            val bgBitmap = renderCircularBackground(wallpaperSpec, dayPhase, bgDim.coerceIn(0f, 0.45f), palette.isDark)
             val previewBitmap = renderWatchPreview(bgBitmap, accentArgb, inkArgb, clockStyle, showSeconds)
 
             val bgPng = bitmapToPng(bgBitmap)
@@ -257,14 +259,18 @@ object WatchFaceApkBuilder {
         spec: WallpaperSpec,
         dayPhase: Float,
         dim: Float,
+        isDarkPalette: Boolean,
     ): Bitmap {
         val rendered = OffscreenWallpaperRenderer.renderToBitmap(spec, WATCH_SIZE, WATCH_SIZE, dayPhase)
         val out = Bitmap.createBitmap(WATCH_SIZE, WATCH_SIZE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawColor(Color.BLACK)
 
+        val cx = WATCH_SIZE / 2f
+        val cy = WATCH_SIZE / 2f
+        val radius = WATCH_SIZE / 2f
         val clip = Path().apply {
-            addCircle(WATCH_SIZE / 2f, WATCH_SIZE / 2f, WATCH_SIZE / 2f, Path.Direction.CW)
+            addCircle(cx, cy, radius, Path.Direction.CW)
         }
         canvas.save()
         canvas.clipPath(clip)
@@ -275,6 +281,29 @@ object WatchFaceApkBuilder {
         if (dimAlpha > 0) {
             canvas.drawColor(Color.argb(dimAlpha, 0, 0, 0))
         }
+
+        // Soft radial legibility scrim: subtle center cushion behind time + smooth outer rim vignette
+        // so bright wallpapers never wash out the clock or curved edge complications.
+        val scrimRgb = if (isDarkPalette) Color.BLACK else Color.rgb(245, 241, 232)
+        val rimAlpha = if (isDarkPalette) 128 else 96
+        val centerAlpha = if (isDarkPalette) 46 else 36
+        val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx,
+                cy,
+                radius,
+                intArrayOf(
+                    Color.argb(centerAlpha, Color.red(scrimRgb), Color.green(scrimRgb), Color.blue(scrimRgb)),
+                    Color.argb(0, Color.red(scrimRgb), Color.green(scrimRgb), Color.blue(scrimRgb)),
+                    Color.argb(0, Color.red(scrimRgb), Color.green(scrimRgb), Color.blue(scrimRgb)),
+                    Color.argb(rimAlpha, Color.red(scrimRgb), Color.green(scrimRgb), Color.blue(scrimRgb)),
+                ),
+                floatArrayOf(0f, 0.44f, 0.68f, 1.0f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(cx, cy, radius, scrimPaint)
+
         canvas.restore()
         return out
     }
@@ -291,26 +320,29 @@ object WatchFaceApkBuilder {
         val cx = WATCH_SIZE / 2f
         val cy = WATCH_SIZE / 2f
 
-        // Bezel-hugging Battery & Steps curved progress arcs + curved edge readouts (matches WFF v2 slots 101 & 102)
-        val arcRect = RectF(13f, 13f, WATCH_SIZE - 13f, WATCH_SIZE - 13f)
+        // Mirrored inline rim gauges at r = 204 (21px inset, matches WFF v2 slots 101 & 102)
+        val rimInset = 21f
+        val rimRect = RectF(rimInset, rimInset, WATCH_SIZE - rimInset, WATCH_SIZE - rimInset)
         val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 4.5f
+            strokeWidth = 5.5f
             strokeCap = Paint.Cap.ROUND
-            color = Color.argb(56, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
+            color = Color.argb(68, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
         }
         val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 4.5f
+            strokeWidth = 5.5f
             strokeCap = Paint.Cap.ROUND
             color = accentArgb
         }
-        canvas.drawArc(arcRect, 152f, 56f, false, trackPaint)
-        canvas.drawArc(arcRect, 152f, 52f, false, fillPaint)
-        canvas.drawArc(arcRect, -28f, 56f, false, trackPaint)
-        canvas.drawArc(arcRect, -28f, 34f, false, fillPaint)
+        // Left bar (WFF 265..309 -> Android 175..219, fills upward clockwise)
+        canvas.drawArc(rimRect, 175f, 44f, false, trackPaint)
+        canvas.drawArc(rimRect, 175f, 40f, false, fillPaint)
+        // Right bar (WFF 95..51 -> Android 5..-39, fills upward counter-clockwise)
+        canvas.drawArc(rimRect, 5f, -44f, false, trackPaint)
+        canvas.drawArc(rimRect, 5f, -28f, false, fillPaint)
 
-        // Top date label
+        // Flat architectural top date header (Slot 100)
         val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(225, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
             textSize = 24f
@@ -319,17 +351,23 @@ object WatchFaceApkBuilder {
         }
         canvas.drawText("Dec 31", cx, 74f, datePaint)
 
-        val textRingRect = RectF(37f, 37f, WATCH_SIZE - 37f, WATCH_SIZE - 37f)
-        val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(220, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
+        // Inline curved edge numbers along r = 204 (left 224..258 END, right 102..136 START)
+        val leftTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(230, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
             textSize = 22f
-            textAlign = Paint.Align.CENTER
+            textAlign = Paint.Align.RIGHT
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         }
-        val leftTextPath = Path().apply { addArc(textRingRect, 146f, 68f) }
-        val rightTextPath = Path().apply { addArc(textRingRect, -34f, 68f) }
-        canvas.drawTextOnPath("98%", leftTextPath, 0f, 8f, sidePaint)
-        canvas.drawTextOnPath("5.8k", rightTextPath, 0f, 8f, sidePaint)
+        val rightTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(230, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
+            textSize = 22f
+            textAlign = Paint.Align.LEFT
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        }
+        val leftTextPath = Path().apply { addArc(rimRect, 134f, 34f) }
+        val rightTextPath = Path().apply { addArc(rimRect, 12f, 34f) }
+        canvas.drawTextOnPath("98%", leftTextPath, 0f, 7f, leftTextPaint)
+        canvas.drawTextOnPath("5.8k", rightTextPath, 0f, 7f, rightTextPaint)
 
         if (clockStyle == WatchClockStyle.DIGITAL) {
             val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -377,14 +415,15 @@ object WatchFaceApkBuilder {
             canvas.drawCircle(cx, cy, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = inkArgb })
         }
 
-        // Clean borderless bottom complication text hint
+        // Gently curved bottom rim complication (upright left-to-right along 6 o'clock)
         val bottomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(215, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
-            textSize = 24f
+            color = Color.argb(225, Color.red(inkArgb), Color.green(inkArgb), Color.blue(inkArgb))
+            textSize = 23f
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
         }
-        canvas.drawText("4°", cx, 360f, bottomPaint)
+        val bottomPath = Path().apply { addArc(rimRect, 124f, -68f) }
+        canvas.drawTextOnPath("4°", bottomPath, 0f, -6f, bottomPaint)
         return out
     }
 

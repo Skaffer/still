@@ -10,8 +10,8 @@ android {
         applicationId = "ca.sonnenwind.dawnward.watchfacepush.sync"
         minSdk = 34
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.2.4"
+        versionCode = 3
+        versionName = "2.2.5"
     }
 
     buildFeatures {
